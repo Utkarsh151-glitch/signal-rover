@@ -1,0 +1,8 @@
+# Local project source with team registration details
+Rover_Presentation_Fixed-1.pptx
+
+# Local development files
+node_modules/
+Thumbs.db
+.DS_Store
+*.log
