@@ -18,7 +18,7 @@ param(
   [ValidateSet('openocd', 'stflash')][string]$Tool = 'openocd',
   [int]$SpeedKHz = 400,
   [switch]$UnderReset,
-  [string]$Fqbn = 'STMicroelectronics:stm32:GenF1:pnum=BLUEPILL_F103C8,upload_method=swdMethod,xserial=generic,usb=none,xusb=FS,opt=osstd,dbg=none,rtlib=nano'
+  [string]$Fqbn = 'STMicroelectronics:stm32:GenF1:pnum=BLUEPILL_F103C8,upload_method=OpenOCDSTLink,xserial=generic,usb=none,xusb=FS,opt=osstd,dbg=none,rtlib=nano'
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot

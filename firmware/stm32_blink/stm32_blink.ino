@@ -1,6 +1,7 @@
-// Phase 0 proof-of-flash: PC13 LED (active-low) blinks fast-fast-fast-SLOW,
-// so it is obviously different from any factory blink.
-const uint32_t PATTERN_MS[] = {80, 120, 80, 120, 80, 120, 700, 700};
+// Phase 0 proof-of-flash: PC13 LED (active-low) double-blinks like a heartbeat
+// (blink-blink, pause), so it is obviously different from the factory blink and
+// from the bare-metal test image (3 quick + 1 long).
+const uint32_t PATTERN_MS[] = {60, 140, 60, 1000};
 
 void setup() {
   pinMode(PC13, OUTPUT);

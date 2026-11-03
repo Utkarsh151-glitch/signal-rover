@@ -9,7 +9,7 @@
 | Target | **Clone of STM32F103C8** (most likely a GD32F103-type part) |
 | Evidence | CPUID `0x412FC230` (Cortex-M3 r2p0; genuine ST is `0x411FC231`), 96-bit unique ID reads all zeros, 18 KB boot ROM at `0x1FFFB000` (genuine ST has 2 KB at `0x1FFFF000`) |
 | SWD DPIDR / DBGMCU IDCODE | `0x1BA01477` / `0x20030410` |
-| Flash size register | 128 KB (we build for the 64 KB C8 layout, which is plenty) |
+| Flash size | register says 128 KB, and **all 128 KB is real**: random test data written at `0x08010000` and `0x0801FC00` verified, then erased again. We still build for the 64 KB C8 layout (plenty); switch to *BluePill F103CB (or C8 with 128k)* if a sketch ever outgrows it |
 | Read protection | **off** (RDP level 0), no write protection — no unlock / mass erase was needed |
 | Flash before first program | blank — earlier attempts never wrote anything |
 
@@ -43,6 +43,45 @@ C:\logic analyzer\toolchain\
   zadig\zadig-2.9.exe                                <- the driver installer used once
 ```
 
+## Arduino IDE 2.x settings (verified: upload works with the IDE's own Upload button)
+
+Boards Manager URL (File → Preferences → Additional boards manager URLs):
+`https://github.com/stm32duino/BoardManagerFiles/raw/main/package_stmicroelectronics_index.json`
+then Boards Manager → install **STM32 MCU based boards** (STMicroelectronics, we use **3.0.0**).
+
+| Tools menu | Setting |
+|---|---|
+| Board | STM32 MCU based boards → **Generic STM32F1 series** |
+| Board part number | **BluePill F103C8** |
+| U(S)ART support | **Enabled (generic 'Serial')** |
+| USB support (if available) | **None** |
+| USB speed | Low/Full Speed |
+| Optimize | **Smallest (-Os default)** |
+| Debug symbols and core logs | None |
+| C Runtime Library | Newlib Nano (default) |
+| Upload method | **OpenOCD STLink (SWD)** |
+| Port | not needed for SWD |
+
+Then press **Upload**. Expected end of the output: `** Verified OK **`, `** Resetting Target **`.
+
+- Do **not** pick "STM32CubeProgrammer (SWD)": CubeProgrammer is not installed, and it does not work with
+  the Zadig WinUSB driver anyway. "OpenOCD STLink (SWD)" uses the OpenOCD that ships with the core.
+- The STM32 core's OpenOCD recipe works unmodified on this clone because its SWD DPIDR (`0x1BA01477`)
+  is the same as a genuine STM32F1.
+- Command-line equivalent (same core, same result):
+
+```powershell
+$fqbn = 'STMicroelectronics:stm32:GenF1:pnum=BLUEPILL_F103C8,upload_method=OpenOCDSTLink,xserial=generic,usb=none,xusb=FS,opt=osstd,dbg=none,rtlib=nano'
+..\toolchain\arduino-cli\arduino-cli.exe compile --fqbn $fqbn --output-dir firmware\stm32_blink\build firmware\stm32_blink
+..\toolchain\arduino-cli\arduino-cli.exe upload  --fqbn $fqbn --input-dir  firmware\stm32_blink\build firmware\stm32_blink
+```
+
+- Backup if the IDE upload ever fails: Sketch → **Export Compiled Binary**, then
+  `.\tools\flash_stm32.ps1 firmware\<sketch>\build\...\<sketch>.ino.bin`.
+
+Verified 2026-11-03: `firmware/stm32_blink` (double-blink heartbeat on PC13) uploaded with
+`upload_method=OpenOCDSTLink` and the LED showed the new pattern.
+
 ## Flash a .bin
 
 ```powershell
@@ -61,6 +100,8 @@ openocd -f interface/stlink.cfg -c "transport select swd" -c "set CPUTAPID 0" ^
 ```
 
 Expected output ends with `** Verified OK **`, `** Resetting Target **`.
+`-Tool stflash` was also verified ("Flash written and verified! jolly good!"); its harmless
+"Soft reset failed: error write to AIRCR" during `st-info --probe` can be ignored.
 
 Note: this OpenOCD build (0.12.0+dev) uses the new `st-link` adapter driver, so the old
 `transport select hla_swd` from many tutorials fails with "Debug adapter doesn't support 'hla_swd'
