@@ -1,0 +1,15 @@
+# build output
+build/
+*.elf
+*.hex
+*.map
+
+# secrets
+firmware/esp32_link/config.h
+
+# python
+__pycache__/
+.venv/
+
+# recorded sessions
+data/sessions/
