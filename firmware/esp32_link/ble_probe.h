@@ -1,0 +1,15 @@
+// Passive BLE scan: RSSI statistics of one named beacon plus a count of all devices seen.
+#pragma once
+#include <Arduino.h>
+
+struct BleResult {
+  bool seen;          // target beacon heard at least once
+  float rssiMean;     // dBm
+  float rssiSd;
+  uint16_t samples;   // advertisements received from the target
+  uint16_t devices;   // distinct addresses heard in the window
+};
+
+void ble_begin();
+// Blocks the calling task for `ms` (run it from the measurement task, not loop()).
+BleResult ble_scan(uint32_t ms, const char *targetName, bool active);
