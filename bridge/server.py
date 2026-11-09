@@ -34,7 +34,8 @@ ECHO_PORT = 5005
 DISCOVERY_PORT = 5007
 
 CSV_FIELDS = ["seq", "ts", "x", "y", "theta", "wifi_rssi", "wifi_rssi_sd", "channel", "bssid",
-              "loss_pct", "n_tx", "n_rx", "rtt_ms", "rtt_min", "rtt_max", "jitter_ms",
+              "link_target", "gateway", "loss_pct", "n_tx", "n_rx", "rtt_ms", "rtt_median", "rtt_min",
+              "rtt_max", "jitter_ms", "bridge_loss_pct", "bridge_rtt_ms", "bridge_jitter_ms",
               "ble_rssi", "ble_rssi_sd", "ble_samples", "ble_devices", "co_channel_aps",
               "stm_ok", "imu_ok", "gyro_bias", "stm_temp", "battery_v", "data_type"]
 
@@ -173,9 +174,9 @@ class Bridge:
         elif kind == "record":
             msg["data_type"] = "simulated" if self.simulate else "measured"
             self.session.add(msg)
-            log.info("record #%s at (%.2f, %.2f): wifi %s dBm, loss %s %%, rtt %s ms, ble %s dBm",
+            log.info("record #%s at (%.2f, %.2f): wifi %s dBm, AP loss %s %%, AP rtt median %s ms, ble %s dBm",
                      msg.get("seq"), msg.get("x", 0), msg.get("y", 0), msg.get("wifi_rssi"),
-                     msg.get("loss_pct"), msg.get("rtt_ms"), msg.get("ble_rssi"))
+                     msg.get("loss_pct"), msg.get("rtt_median", msg.get("rtt_ms")), msg.get("ble_rssi"))
         elif kind == "stm":
             if not self.stm_ok:
                 self.stm_ok = True

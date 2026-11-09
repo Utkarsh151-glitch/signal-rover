@@ -14,6 +14,7 @@
 #include "nmea_link.h"
 #include "ble_probe.h"
 #include "stats.h"
+#include "router_ping.h"
 
 #define FW_VERSION 1
 #define STM_RX_PIN 16   // <- STM32 PA9
@@ -152,8 +153,11 @@ void runMeasurement(const MeasureCmd &cmd) {
   int channel = WiFi.channel();
   String bssid = WiFi.BSSIDstr();
 
-  sendProgress(cmd.seq, "link", 30);
-  Stats rtt;
+  sendProgress(cmd.seq, "link", 25);
+  IPAddress gateway = WiFi.gatewayIP();
+  PingResult ap = router_ping(gateway, LT_PACKETS, LT_PERIOD_MS, LT_TAIL_MS);   // node <-> AP only
+  sendProgress(cmd.seq, "link", 40);
+  Stats rtt;   // end-to-end node <-> laptop UDP echo, kept for comparison (bridge_* fields)
   uint32_t nrx = 0;
   linkTest(rtt, nrx);
 
@@ -196,17 +200,25 @@ void runMeasurement(const MeasureCmd &cmd) {
   }
   d["channel"] = channel;
   d["bssid"] = bssid;
-  d["loss_pct"] = (LT_PACKETS - nrx) * 100.0 / LT_PACKETS;
-  d["n_tx"] = LT_PACKETS;
-  d["n_rx"] = nrx;
-  if (rtt.n) {
-    d["rtt_ms"] = round(rtt.mean() * 100) / 100;
-    d["rtt_min"] = round(rtt.mn * 100) / 100;
-    d["rtt_max"] = round(rtt.mx * 100) / 100;
-    d["jitter_ms"] = round(rtt.sd() * 100) / 100;
-  } else {
-    for (const char *k : {"rtt_ms", "rtt_min", "rtt_max", "jitter_ms"}) d[k] = nullptr;
-  }
+  auto num = [&](const char *key, double v) {
+    if (isnan(v)) d[key] = nullptr;
+    else d[key] = round(v * 100) / 100;
+  };
+  // Main link metrics (eq. 12): ICMP echo to the access point.
+  d["link_target"] = "router";
+  d["gateway"] = gateway.toString();
+  d["loss_pct"] = ap.lossPct;
+  d["n_tx"] = ap.ntx;
+  d["n_rx"] = ap.nrx;
+  num("rtt_ms", ap.mean);
+  num("rtt_median", ap.median);
+  num("rtt_min", ap.min);
+  num("rtt_max", ap.max);
+  num("jitter_ms", ap.jitter);
+  // End-to-end to the laptop bridge (includes the laptop's Wi-Fi hop and network load).
+  d["bridge_loss_pct"] = (LT_PACKETS - nrx) * 100.0 / LT_PACKETS;
+  num("bridge_rtt_ms", rtt.n ? rtt.mean() : NAN);
+  num("bridge_jitter_ms", rtt.n ? rtt.sd() : NAN);
   if (ble.seen) {
     d["ble_rssi"] = round(ble.rssiMean * 10) / 10;
     d["ble_rssi_sd"] = round(ble.rssiSd * 100) / 100;
@@ -234,8 +246,8 @@ void runMeasurement(const MeasureCmd &cmd) {
   bridgeSend(d);
   sendProgress(cmd.seq, "done", 100);
 
-  Serial.printf("[MEAS] seq=%ld rssi=%.1f loss=%.0f%% rtt=%.1fms ble=%s stm=%s\n", cmd.seq,
-                rssi.mean(), (LT_PACKETS - nrx) * 100.0 / LT_PACKETS, rtt.mean(),
+  Serial.printf("[MEAS] seq=%ld rssi=%.1f AP loss=%.0f%% median=%.1fms ble=%s stm=%s\n", cmd.seq,
+                rssi.mean(), ap.lossPct, ap.median,
                 ble.seen ? String(ble.rssiMean, 1).c_str() : "none", stmOk ? "ok" : "MISSING");
 }
 
