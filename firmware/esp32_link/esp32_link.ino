@@ -155,6 +155,7 @@ void runMeasurement(const MeasureCmd &cmd) {
 
   sendProgress(cmd.seq, "ble", 55);
   BleResult ble = ble_scan(BLE_SCAN_MS, BLE_TARGET_NAME, BLE_ACTIVE_SCAN);
+  WiFi.setSleep(false);   // BT is off again: back to full-power Wi-Fi
 
   int coChannel = -1;
   if (scanCoChannel) {
@@ -394,6 +395,7 @@ void setup() {
   WiFi.onEvent(onWifiEvent);
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
+  WiFi.setSleep(false);   // no modem sleep: RTT/loss must reflect the link, not power save
   WiFi.begin(WIFI_SSID, WIFI_PASS);
   Serial.printf("[NET] joining '%s' ...\n", WIFI_SSID);
 

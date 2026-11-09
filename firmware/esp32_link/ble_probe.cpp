@@ -32,25 +32,26 @@ struct ScanAccumulator : public NimBLEScanCallbacks {
 ScanAccumulator acc;
 }  // namespace
 
-void ble_begin() {
+// Bluetooth is only switched on for the scan itself. While the BT controller is up, ESP-IDF forces
+// Wi-Fi modem sleep (coexistence), which adds 100-300 ms to RTTs and drops echoes - that would put the
+// power-save timer, not the link, into the latency/loss maps.
+void ble_begin() {}
+
+BleResult ble_scan(uint32_t ms, const char *targetName, bool active) {
   NimBLEDevice::init("");
   NimBLEScan *scan = NimBLEDevice::getScan();
   scan->setScanCallbacks(&acc, true);   // true: report every advertisement, not only new devices
   scan->setDuplicateFilter(false);
   scan->setInterval(100);
   scan->setWindow(100);
-}
-
-BleResult ble_scan(uint32_t ms, const char *targetName, bool active) {
-  NimBLEScan *scan = NimBLEDevice::getScan();
   acc.reset(targetName);
   scan->setActiveScan(active);
-  scan->clearResults();
   scan->start(ms, false, true);
   uint32_t t0 = millis();
   while (scan->isScanning() && millis() - t0 < ms + 1000) delay(20);
   scan->stop();
   scan->clearResults();
+  NimBLEDevice::deinit(true);   // BT controller off again
 
   BleResult r{};
   r.devices = acc.addresses.size();

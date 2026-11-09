@@ -19,7 +19,22 @@ TwoWire Wire2(IMU_SDA_PIN, IMU_SCL_PIN);
 Mpu6050 imu(Wire2, IMU_ADDR);
 NmeaLink uplink(LINK_SERIAL);
 HeadingEstimator heading;
-RunningStats gyroStats, tempStats;
+RunningStats tempStats;
+
+// Yaw is the rotation about the vertical, whatever way the module is mounted:
+//   yaw_rate = up . (w - b)   with up = unit gravity vector and b = gyro bias vector,
+// both estimated while the node stands still (boot calibration and every stop).
+// (Needed in practice: the GY-521 clone here is mounted upright and its Z gyro is dead.)
+struct StillWindow {
+  RunningStats g[3], a[3];
+  void clear() { for (uint8_t i = 0; i < 3; i++) { g[i].clear(); a[i].clear(); } }
+  void add(const Vec3 &w, const Vec3 &acc) {
+    g[0].add(w.x); g[1].add(w.y); g[2].add(w.z);
+    a[0].add(acc.x); a[1].add(acc.y); a[2].add(acc.z);
+  }
+} still;
+Vec3 gyroBias;                 // dps
+Vec3 upAxis = {0, 0, 1};       // unit vector, sensor frame
 
 enum class State { Calibrating, Idle, Stop };
 State state = State::Idle;
@@ -29,6 +44,7 @@ uint8_t imuFailStreak = 0;
 uint32_t imuRetryAt = 0;
 uint32_t lastSampleUs = 0;
 float lastTempC = 0;
+ImuSample lastSample;   // last raw IMU sample (diagnostics over SWD)
 uint8_t calAttempts = 0;
 
 uint32_t phaseStartMs = 0;     // start of calibration or stop
@@ -66,7 +82,7 @@ bool startImu() {
 void beginCalibration() {
   state = State::Calibrating;
   phaseStartMs = millis();
-  gyroStats.clear();
+  still.clear();
   tempStats.clear();
 }
 
@@ -85,25 +101,38 @@ void sampleImu() {
   float dt = (now - lastSampleUs) * 1e-6f;
   lastSampleUs = now;
   if (dt > 0.05f) dt = 0.05f;   // loop stalled: don't integrate a huge step
-  float wz = s.gzDps();
-  lastTempC = s.tempC();
+  Vec3 w = {s.gx / 131.0f, s.gy / 131.0f, s.gz / 131.0f};   // dps, +-250 dps range
+  Vec3 acc = {s.ax / 16384.0f, s.ay / 16384.0f, s.az / 16384.0f};   // g, +-2 g range
+  lastTempC = imu.tempC(s);
+  lastSample = s;
+  float yawRate = upAxis.dot(w - gyroBias);
 #if ROVER_ENABLED
-  heading.update(wz, dt, rover_encoder_dtheta_deg(), 0.98f);
+  heading.update(yawRate, dt, rover_encoder_dtheta_deg(), 0.98f);
 #else
-  heading.update(wz, dt);
+  heading.update(yawRate, dt);
 #endif
   if (state != State::Idle) {
-    gyroStats.add(wz);
+    still.add(w, acc);
     tempStats.add(lastTempC);
   }
 }
 
-// New bias only if the board was really still during the window.
+// New gravity direction + bias only if the board was really still during the window.
 bool acceptBias() {
-  if (gyroStats.count() < 50 || gyroStats.sd() > STILL_GYRO_SD_DPS) return false;
-  heading.setBias(gyroStats.mean());
+  if (still.g[0].count() < 50) return false;
+  Vec3 g = {still.a[0].mean(), still.a[1].mean(), still.a[2].mean()};
+  float gNorm = g.norm();
+  if (gNorm < 0.7f || gNorm > 1.3f) return false;   // not ~1 g: moving, or accel not working
+  Vec3 up = g.scaled(1.0f / gNorm);
+  // upper bound of the yaw-rate noise from the per-axis gyro noise
+  float yawSd = fabsf(up.x) * still.g[0].sd() + fabsf(up.y) * still.g[1].sd() + fabsf(up.z) * still.g[2].sd();
+  if (yawSd > STILL_GYRO_SD_DPS) return false;
+  upAxis = up;
+  gyroBias = {still.g[0].mean(), still.g[1].mean(), still.g[2].mean()};
   return true;
 }
+
+float yawBias() { return upAxis.dot(gyroBias); }   // reported as gyro_bias (dps about the vertical)
 
 void finishCalibration() {
   if (acceptBias() || ++calAttempts >= 3) {
@@ -118,7 +147,7 @@ void finishStop() {
   if (imuOk) acceptBias();
   float temp = tempStats.count() ? tempStats.mean() : lastTempC;
   uplink.sendf("STM,%ld,%ld,%ld,%ld,%ld,%ld,%lu,%lu,%d", stopReq.seq, stopReq.x, stopReq.y,
-             lroundf(heading.thetaDeg() * 1000), lroundf(heading.bias() * 1000),
+             lroundf(heading.thetaDeg() * 1000), lroundf(yawBias() * 1000),
              imuOk ? lroundf(temp * 10) : 0L, (unsigned long)millis(),
              (unsigned long)linkErrors(), imuOk ? 1 : 0);
   state = State::Idle;
@@ -150,7 +179,7 @@ void handleMessage(const LinkMessage &m) {
     uplink.sendf("ACK,%ld", stopReq.seq);
     state = State::Stop;
     phaseStartMs = millis();
-    gyroStats.clear();
+    still.clear();
     tempStats.clear();
   } else if (!strcmp(type, "CFG")) {
     handleConfig(m);

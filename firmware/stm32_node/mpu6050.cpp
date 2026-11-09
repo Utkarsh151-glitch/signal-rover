@@ -6,7 +6,9 @@ const uint8_t REG_CONFIG = 0x1A;
 const uint8_t REG_GYRO_CONFIG = 0x1B;
 const uint8_t REG_ACCEL_CONFIG = 0x1C;
 const uint8_t REG_ACCEL_XOUT_H = 0x3B;
+const uint8_t REG_SIGNAL_PATH_RESET = 0x68;
 const uint8_t REG_PWR_MGMT_1 = 0x6B;
+const uint8_t REG_PWR_MGMT_2 = 0x6C;
 const uint8_t REG_WHO_AM_I = 0x75;
 }  // namespace
 
@@ -33,7 +35,10 @@ bool Mpu6050::begin() {
     return false;
   if (!writeReg(REG_PWR_MGMT_1, 0x80)) return false;   // device reset
   delay(100);
+  writeReg(REG_SIGNAL_PATH_RESET, 0x07);               // MPU-6500 needs gyro/accel/temp paths reset too
+  delay(100);
   return writeReg(REG_PWR_MGMT_1, 0x01) &&             // wake, PLL on gyro X
+         writeReg(REG_PWR_MGMT_2, 0x00) &&             // all accel + gyro axes on (not standby)
          writeReg(REG_CONFIG, 0x03) &&                 // DLPF_CFG=3: gyro 42 Hz, accel 44 Hz, 1 kHz internal
          writeReg(REG_SMPLRT_DIV, 1000 / 200 - 1) &&   // 1 kHz / (1+4) = 200 Hz
          writeReg(REG_GYRO_CONFIG, 0x00) &&            // +-250 dps (131 LSB/dps)

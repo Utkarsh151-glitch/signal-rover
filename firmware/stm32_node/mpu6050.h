@@ -6,7 +6,6 @@
 struct ImuSample {
   int16_t ax, ay, az, temp, gx, gy, gz;
   float gzDps() const { return gz / 131.0f; }              // +-250 dps range
-  float tempC() const { return temp / 340.0f + 36.53f; }    // MPU-6050 datasheet formula
 };
 
 class Mpu6050 {
@@ -16,6 +15,10 @@ public:
   bool begin();
   bool read(ImuSample &s);
   uint8_t whoAmI() const { return who_; }
+  // Datasheet formulas: MPU-6050 (0x68) vs MPU-6500-family clones (0x70 and others).
+  float tempC(const ImuSample &s) const {
+    return who_ == 0x68 ? s.temp / 340.0f + 36.53f : s.temp / 333.87f + 21.0f;
+  }
 
 private:
   bool writeReg(uint8_t reg, uint8_t val);

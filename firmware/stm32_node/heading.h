@@ -23,6 +23,14 @@ private:
   float bias_ = 0;
 };
 
+struct Vec3 {
+  float x = 0, y = 0, z = 0;
+  float dot(const Vec3 &o) const { return x * o.x + y * o.y + z * o.z; }
+  float norm() const { return sqrtf(dot(*this)); }
+  Vec3 operator-(const Vec3 &o) const { return {x - o.x, y - o.y, z - o.z}; }
+  Vec3 scaled(float k) const { return {x * k, y * k, z * k}; }
+};
+
 // Running mean / variance (Welford) for gyro-bias estimation while standing still.
 class RunningStats {
 public:
