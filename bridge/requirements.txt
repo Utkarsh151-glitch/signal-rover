@@ -1,0 +1,6 @@
+aiohttp
+winrt-runtime
+winrt-Windows.Devices.Bluetooth
+winrt-Windows.Devices.Bluetooth.Advertisement
+winrt-Windows.Storage.Streams
+winrt-Windows.Foundation

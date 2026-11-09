@@ -158,7 +158,7 @@ void runMeasurement(const MeasureCmd &cmd) {
   linkTest(rtt, nrx);
 
   sendProgress(cmd.seq, "ble", 55);
-  BleResult ble = ble_scan(BLE_SCAN_MS, BLE_TARGET_NAME, BLE_ACTIVE_SCAN);
+  BleResult ble = ble_scan(BLE_SCAN_MS, BLE_TARGET_NAME, BLE_TARGET_MFG, BLE_ACTIVE_SCAN);
   WiFi.setSleep(false);   // BT is off again: back to full-power Wi-Fi
 
   int coChannel = -1;

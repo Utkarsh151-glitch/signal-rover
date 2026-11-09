@@ -7,13 +7,15 @@ namespace {
 // Filled from the NimBLE host task while scanning, read after the scan has stopped.
 struct ScanAccumulator : public NimBLEScanCallbacks {
   std::string target;
+  std::string mfg;   // expected manufacturer data incl. company id
   std::set<std::string> addresses;
   std::set<std::string> names;
   uint32_t n = 0;
   double sum = 0, sumSq = 0;
 
-  void reset(const char *name) {
+  void reset(const char *name, const char *tag) {
     target = name;
+    mfg = std::string(2, '\xFF') + tag;   // company id 0xFFFF (little endian) + ASCII tag
     addresses.clear();
     names.clear();
     n = 0;
@@ -23,7 +25,9 @@ struct ScanAccumulator : public NimBLEScanCallbacks {
   void onResult(const NimBLEAdvertisedDevice *dev) override {
     addresses.insert(dev->getAddress().toString());
     if (dev->haveName() && names.size() < 12) names.insert(dev->getName());
-    if (dev->haveName() && dev->getName() == target) {
+    bool byName = dev->haveName() && !target.empty() && dev->getName() == target;
+    bool byMfg = dev->haveManufacturerData() && dev->getManufacturerData() == mfg;
+    if (byName || byMfg) {
       int rssi = dev->getRSSI();
       n++;
       sum += rssi;
@@ -40,14 +44,14 @@ ScanAccumulator acc;
 // power-save timer, not the link, into the latency/loss maps.
 void ble_begin() {}
 
-BleResult ble_scan(uint32_t ms, const char *targetName, bool active) {
+BleResult ble_scan(uint32_t ms, const char *targetName, const char *mfgTag, bool active) {
   NimBLEDevice::init("");
   NimBLEScan *scan = NimBLEDevice::getScan();
   scan->setScanCallbacks(&acc, true);   // true: report every advertisement, not only new devices
   scan->setDuplicateFilter(false);
   scan->setInterval(100);
   scan->setWindow(100);
-  acc.reset(targetName);
+  acc.reset(targetName, mfgTag);
   scan->setActiveScan(active);
   scan->start(ms, false, true);
   uint32_t t0 = millis();

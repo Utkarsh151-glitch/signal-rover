@@ -93,13 +93,15 @@ class Bridge:
         self.last_live = {}
         self.seq = 0
         self.session = Session()
+        self.beacon = None
 
     # ---------------------------------------------------------------- browser side
     def status(self):
         return {"type": "status", "bridge": True, "esp": self.esp_writer is not None,
                 "stm": self.stm_ok, "esp_ip": self.esp_info.get("ip"),
                 "ssid": self.esp_info.get("ssid"), "session": self.session.name,
-                "simulated": self.simulate, "laptop_ips": local_ipv4s()}
+                "simulated": self.simulate, "laptop_ips": local_ipv4s(),
+                "beacon": self.beacon.status() if self.beacon else "off"}
 
     async def broadcast(self, msg):
         data = json.dumps(msg)
@@ -258,6 +260,7 @@ async def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--simulate", action="store_true", help="fake ESP32 + STM32 (no hardware)")
     ap.add_argument("--port", type=int, default=HTTP_PORT)
+    ap.add_argument("--no-beacon", action="store_true", help="do not advertise the laptop as the BLE beacon")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
 
@@ -289,6 +292,12 @@ async def main():
         await asyncio.start_server(bridge.esp_connection, "0.0.0.0", TCP_PORT)
         await loop.create_datagram_endpoint(EchoProtocol, local_addr=("0.0.0.0", ECHO_PORT))
         loop.create_task(announce())
+        if not args.no_beacon:
+            from ble_beacon import LaptopBeacon, TAG
+            bridge.beacon = LaptopBeacon()
+            if bridge.beacon.start():
+                await asyncio.sleep(0.5)
+                print(f" BLE beacon: laptop advertising manufacturer tag {TAG.decode()} ({bridge.beacon.status()})")
 
     ips = local_ipv4s()
     print("=" * 64)

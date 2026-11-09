@@ -17,6 +17,8 @@
 // nRF Connect -> Advertiser: put "Complete Local Name" in the ADVERTISING data (not only in the
 // scan response). Active scan (1) also reads scan responses, which nRF Connect often uses for the name.
 #define BLE_TARGET_NAME "ROVER-BEACON"
+// ...or manufacturer data 0xFFFF + this tag: the laptop beacon started by bridge/server.py.
+#define BLE_TARGET_MFG "SROVER"
 #define BLE_ACTIVE_SCAN 1
 #define BLE_SCAN_MS 3000
 

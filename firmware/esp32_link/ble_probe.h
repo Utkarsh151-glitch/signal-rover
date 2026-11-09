@@ -13,4 +13,6 @@ struct BleResult {
 
 void ble_begin();
 // Blocks the calling task for `ms` (run it from the measurement task, not loop()).
-BleResult ble_scan(uint32_t ms, const char *targetName, bool active);
+// The beacon matches if its name equals targetName OR its manufacturer data is
+// company 0xFFFF + mfgTag (how the laptop beacon identifies itself; Windows can't set a name).
+BleResult ble_scan(uint32_t ms, const char *targetName, const char *mfgTag, bool active);
