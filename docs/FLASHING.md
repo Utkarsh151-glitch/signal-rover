@@ -121,11 +121,16 @@ st-info --probe
    If not, run `toolchain\zadig\zadig-2.9.exe` → select *STM32 STLink* → WinUSB → Install Driver.
 2. `st-info --probe` must print a chip id (`0x410`) and a target voltage near 3.2 V.
    0 V = Blue Pill not powered / GND missing. "Found 0 stlink programmers" = driver problem.
-3. Old firmware that disabled SWD or sleeps immediately: set BOOT0 = 1, press RESET, flash, then
+3. **ST-Link stuck after an upload** (seen 2026-11-09 on the second Blue Pill): the upload ends with
+   `Fail reading CTRL/STAT register. Force reconnect` / `DP initialisation failed`, and afterwards every
+   OpenOCD run says `init mode failed (unable to connect to the target)` — even with BOOT0 = 1 — while the
+   target voltage still reads ~3.2 V. The board is fine; the ST-Link lost sync. Run `st-info --probe` once
+   (or unplug/replug the ST-Link) and OpenOCD connects again.
+4. Old firmware that disabled SWD or sleeps immediately: set BOOT0 = 1, press RESET, flash, then
    BOOT0 = 0 and RESET again.
-4. If a later firmware ever sets read-protection: `openocd ... -c "init; reset halt; stm32f1x unlock 0; exit"`,
+5. If a later firmware ever sets read-protection: `openocd ... -c "init; reset halt; stm32f1x unlock 0; exit"`,
    then power-cycle. **This erases the whole chip.**
-5. Optional: wire ST-Link RST → Blue Pill R and use `-UnderReset` (connect-under-reset).
+6. Optional: wire ST-Link RST → Blue Pill R and use `-UnderReset` (connect-under-reset).
 
 ## Bare-metal test image
 
