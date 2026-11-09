@@ -49,7 +49,7 @@ const layerMeta = {
   wifi:{name:'WI-FI RSSI',unit:'dBm',better:'high',span:10,fallback:[-90,-40],digits:0},
   ble:{name:'BLE RSSI',unit:'dBm',better:'high',span:10,fallback:[-100,-50],digits:0},
   loss:{name:'PACKET LOSS',unit:'%',better:'low',span:5,fallback:[0,20],digits:1},
-  rtt:{name:'LATENCY (RTT)',unit:'ms',better:'low',span:10,fallback:[5,80],digits:0},
+  rtt:{name:'LATENCY (MEDIAN RTT)',unit:'ms',better:'low',span:10,fallback:[5,80],digits:0},
   jitter:{name:'JITTER',unit:'ms',better:'low',span:5,fallback:[0,30],digits:1},
   errors:{name:'UART ERRORS',unit:'',better:'low',span:3,fallback:[0,3],digits:0}
 };
@@ -67,7 +67,7 @@ function rampColor(goodness) {
 function fromRecord(record, index) {
   const num = v => (v === null || v === undefined || v === '' ? null : Number(v));
   return {id:index + 1, x:num(record.x), y:num(record.y), wifi:num(record.wifi_rssi), ble:num(record.ble_rssi), loss:num(record.loss_pct),
-          rtt:num(record.rtt_ms), jitter:num(record.jitter_ms), errors:num(record.uart_errors), record};
+          rtt:num(record.rtt_median ?? record.rtt_ms), jitter:num(record.jitter_ms), errors:num(record.uart_errors), record};
 }
 
 function demoPoints() {
