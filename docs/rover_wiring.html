@@ -227,8 +227,8 @@ ol.check li{max-width:80ch}
 </section>
 
 <section class="step pb" id="ultra">
-  <div class="step-head"><div class="kicker">Step 2b</div><h2>Ultrasonic sensors (front + right side)</h2><p>Two HC-SR04 sensors measure the room. The <b>front</b> one sees walls and obstacles ahead. The <b>right-side</b> one looks sideways to measure the room's width and keep the rover parallel to the wall on each lane. HC-SR04 Echo is a 5 V signal, so each Echo goes through its own 1 kΩ / 2 kΩ divider (5 V × 2/3 ≈ 3.3 V). The sensors need 5 V on VCC, from the buck rail.</p></div>
-  <div class="board" data-d="d3"><svg id="d3" viewBox="0 0 1220 600" role="img" aria-label="Two HC-SR04 ultrasonic sensors wired to the Blue Pill"></svg></div>
+  <div class="step-head"><div class="kicker">Step 2b</div><h2>Ultrasonic sensors (front + right side)</h2><p>Two HC-SR04 sensors measure the room. The <b>front</b> one sees walls and obstacles ahead. The <b>right-side</b> one looks sideways to measure the room's width and keep the rover parallel to the wall on each lane. HC-SR04 Echo is a 5 V signal, so it goes <b>straight to a 5 V-tolerant Blue Pill pin, with no resistors</b>: front Echo → <b>B7</b>, side Echo → <b>A8</b>. Do not move Echo to any other pin: A0–A7, B0, B1 and B5 are 3.3 V-only and would be damaged. The sensors need 5 V on VCC, from the buck rail.</p></div>
+  <div class="board" data-d="d3"><svg id="d3" viewBox="0 0 1220 500" role="img" aria-label="Two HC-SR04 ultrasonic sensors wired to the Blue Pill"></svg></div>
   <div class="tbl"><table data-d="d3"><thead><tr><th>Wire</th><th>From</th><th>To</th><th>Note</th></tr></thead><tbody></tbody></table></div>
   <div class="two">
     <div class="card"><h3>Mounting</h3><ul>
@@ -274,8 +274,8 @@ ol.check li{max-width:80ch}
     <tr><td class="pin">G</td><td class="pin">Common ground</td><td class="note">Battery −, buck, L298N GND, ESP32 GND</td></tr>
     <tr><td class="pin">C13 (PC13)</td><td class="pin">On-board LED</td><td class="note">Status blink only (the L298N has no STBY)</td></tr>
     <tr><td class="pin">A13 / A14 (SWD)</td><td class="pin">ST-Link</td><td class="note">Programming only. Never reuse these pins.</td></tr>
-    <tr><td class="pin">A2 (PA2) / A3 (PA3)</td><td class="pin">Front HC-SR04 Trig / Echo (via divider)</td><td class="note">Front distance</td></tr>
-    <tr><td class="pin">B5 (PB5) / A8 (PA8)</td><td class="pin">Side HC-SR04 Trig / Echo (via divider)</td><td class="note">Right-side distance</td></tr>
+    <tr><td class="pin">A2 (PA2) / B7 (PB7)</td><td class="pin">Front HC-SR04 Trig / Echo (direct, 5 V-tolerant pin)</td><td class="note">Front distance</td></tr>
+    <tr><td class="pin">B5 (PB5) / A8 (PA8)</td><td class="pin">Side HC-SR04 Trig / Echo (direct, 5 V-tolerant pin)</td><td class="note">Right-side distance</td></tr>
     <tr><td class="pin">A4, A5</td><td class="pin">free</td><td class="note">Reserved for a third (left) ultrasonic sensor</td></tr>
     <tr><td class="pin">B12–B15</td><td class="pin">free</td><td class="note">Reserved for the optional probe capture from the paper</td></tr>
   </tbody></table></div>
@@ -603,32 +603,23 @@ function motorM(ox,oy,title,disk){ // mirrored motor: terminals on the right
   d.text(`<text x="387" y="356" class="sub" text-anchor="middle">optional battery sense</text>`);
   d.render();
 }
-/* ---------- D3: two HC-SR04 ---------- */
+/* ---------- D3: two HC-SR04 (no dividers: Echo on 5 V-tolerant pins) ---------- */
 function hcsr04t(ox,oy,title){const c=hcsr04(ox,oy);c.svg=c.svg.replace('HC-SR04 (front)',title);return c}
 {
   const d=new Diagram('d3');
   const bp=d.add('bp',bluePill(520,60));
   const hf=d.add('hf',hcsr04t(860,200,'HC-SR04 front'));
   const hs=d.add('hs',hcsr04t(150,200,'HC-SR04 right side'));
-  const r1=d.add('r1',resistor(1015,345,'1 kΩ',['#6b3b1b','#000','#d23']));
-  const r2=d.add('r2',resistor(1015,440,'2 kΩ',['#d23','#000','#d23']));
-  const r3=d.add('r3',resistor(90,345,'1 kΩ',['#6b3b1b','#000','#d23']));
-  const r4=d.add('r4',resistor(90,440,'2 kΩ',['#d23','#000','#d23']));
   d.wire('1','hf.Trig','bp.R13','y','Front Trig','Blue Pill A2 (PA2)','10 µs trigger pulse. 3.3 V is enough for the HC-SR04.',{via:[[hf.pins.Trig.x,365],[730,365],[730,bp.pins.R13.y]],sa:0});
-  d.wire('2','hf.Echo','r1.a','gr','Front Echo','1 kΩ (top of divider)','5 V signal, so it must go through the divider.',{via:[[hf.pins.Echo.x,332],[r1.pins.a.x,332]],sa:0,sb:0,noB:true});
-  d.wire('3','r1.b','r2.a','gr','1 kΩ','2 kΩ','Divider midpoint ≈ 3.3 V.',{sa:0,sb:0,noA:true,noB:true});
-  d.wire('4','r1.b','bp.R12','gr','Front divider midpoint','Blue Pill A3 (PA3)','Front echo (EXTI3).',{via:[[r1.pins.b.x,415],[700,415],[700,bp.pins.R12.y]],sa:0,dot:true,noA:true});
-  d.net('5','r2.b','GND','g','Front 2 kΩ bottom','',{len:14,noPill:true});
-  d.net('6','hf.VCC','5V','w5','Front VCC','HC-SR04 needs 5 V (buck rail).',{len:20,noPill:true});
-  d.net('7','hf.Gnd','GND','g','Front GND','',{len:12,noPill:true});
-  d.wire('8','hs.Trig','bp.L12','y','Side Trig','Blue Pill B5 (PB5)','Right-side trigger.',{via:[[hs.pins.Trig.x,365],[470,365],[470,bp.pins.L12.y]],sa:0});
-  d.wire('9','hs.Echo','r3.a','gr','Side Echo','1 kΩ (top of divider)','Own divider for this sensor.',{via:[[hs.pins.Echo.x,332],[r3.pins.a.x,332]],sa:0,sb:0,noB:true});
-  d.wire('10','r3.b','r4.a','gr','1 kΩ','2 kΩ','',{sa:0,sb:0,noA:true,noB:true});
-  d.wire('11','r3.b','bp.L4','gr','Side divider midpoint','Blue Pill A8 (PA8)','Right-side echo (EXTI8).',{via:[[r3.pins.b.x,415],[495,415],[495,bp.pins.L4.y]],sa:0,dot:true,noA:true});
-  d.net('12','r4.b','GND','g','Side 2 kΩ bottom','',{len:14,noPill:true});
-  d.net('13','hs.VCC','5V','w5','Side VCC','5 V (buck rail).',{len:20,noPill:true});
-  d.net('14','hs.Gnd','GND','g','Side GND','',{len:12,noPill:true});
-  d.text(`<text x="610" y="560" class="sub" text-anchor="middle">A4/A5 (PA4/PA5) stay free for a third sensor (left) later.</text>`);
+  d.wire('2','hf.Echo','bp.L14','gr','Front Echo','Blue Pill B7 (PB7)','Direct wire, no resistors. B7 is 5 V tolerant (EXTI7).',{via:[[hf.pins.Echo.x,440],[505,440],[505,bp.pins.L14.y]],sa:0});
+  d.net('3','hf.VCC','5V','w5','Front VCC','HC-SR04 needs 5 V (buck rail).',{len:20,noPill:true});
+  d.net('4','hf.Gnd','GND','g','Front GND','',{len:12,noPill:true});
+  d.wire('5','hs.Trig','bp.L12','y','Side Trig','Blue Pill B5 (PB5)','Right-side trigger.',{via:[[hs.pins.Trig.x,365],[470,365],[470,bp.pins.L12.y]],sa:0});
+  d.wire('6','hs.Echo','bp.L4','gr','Side Echo','Blue Pill A8 (PA8)','Direct wire, no resistors. A8 is 5 V tolerant (EXTI8).',{via:[[hs.pins.Echo.x,345],[455,345],[455,bp.pins.L4.y]],sa:0});
+  d.net('7','hs.VCC','5V','w5','Side VCC','5 V (buck rail).',{len:20,noPill:true});
+  d.net('8','hs.Gnd','GND','g','Side GND','',{len:12,noPill:true});
+  d.text(`<text x="610" y="466" class="sub" text-anchor="middle">Echo goes ONLY to B7 and A8 (5 V-tolerant). Never to A0–A7 or B0/B1/B5 (3.3 V-only pins).</text>`);
+  d.text(`<text x="610" y="486" class="sub" text-anchor="middle">Never connect an HC-SR04 Echo to the ESP32 without a divider.</text>`);
   d.render();
 }
 /* ---------- part thumbnails ---------- */

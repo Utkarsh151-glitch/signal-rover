@@ -34,13 +34,13 @@
 #define MOTOR_BIN2_PIN PB9
 #define MOTOR_STBY_PIN PC13
 #define ENC_LEFT_PIN PA6     // TIM3 CH1 (PA7 reserved for a B channel)
-#define ENC_RIGHT_PIN PB6    // TIM4 CH1 (PB7 reserved for a B channel)
+#define ENC_RIGHT_PIN PB6    // TIM4 CH1 (unused: rover has one encoder)
 #define US_TRIG_F_PIN PA2
 #define US_TRIG_L_PIN PA4
 #define US_TRIG_R_PIN PB5
-#define US_ECHO_F_PIN PA3    // EXTI3, via 1k/2k divider
+#define US_ECHO_F_PIN PB7    // EXTI7, 5 V-tolerant (FT): direct wire, no divider
 #define US_ECHO_L_PIN PA5    // EXTI5
-#define US_ECHO_R_PIN PA8    // EXTI8
+#define US_ECHO_R_PIN PA8    // EXTI8, 5 V-tolerant (FT): direct wire, no divider
 // PA13 / PA14 = SWD: never reuse. PB12..PB15 = probe CH0..CH3: never reuse.
 
 // Timing
