@@ -65,7 +65,11 @@ void bridgeSend(JsonDocument &doc) {
   serializeJson(doc, line);
   line += '\n';
   xSemaphoreTake(bridgeMutex, portMAX_DELAY);
-  if (bridge.connected()) bridge.print(line);
+  // A dead bridge must never stall loop(): drop the socket on any short write and reconnect later.
+  if (bridge.connected() && bridge.write((const uint8_t *)line.c_str(), line.length()) != line.length()) {
+    bridge.stop();
+    Serial.println("[NET] bridge write failed, reconnecting");
+  }
   xSemaphoreGive(bridgeMutex);
 }
 
@@ -212,6 +216,7 @@ void runMeasurement(const MeasureCmd &cmd) {
   }
   d["ble_samples"] = ble.samples;
   d["ble_devices"] = ble.devices;
+  d["ble_names"] = ble.names;
   if (coChannel >= 0) d["co_channel_aps"] = coChannel;
   else d["co_channel_aps"] = nullptr;
   d["stm_ok"] = stmOk;
@@ -331,9 +336,9 @@ void serviceBridge() {
 
   if (!bridge.connected()) {
     if (bridgeKnown && WiFi.isConnected() && (int32_t)(millis() - nextConnectMs) >= 0) {
-      nextConnectMs = millis() + 2000;
+      nextConnectMs = millis() + 3000;
       xSemaphoreTake(bridgeMutex, portMAX_DELAY);
-      bool ok = bridge.connect(bridgeIp, BRIDGE_TCP_PORT, 1500);
+      bool ok = bridge.connect(bridgeIp, BRIDGE_TCP_PORT, 400);
       if (ok) bridge.setNoDelay(true);
       xSemaphoreGive(bridgeMutex);
       if (ok) {
@@ -407,6 +412,7 @@ void setup() {
 
   ble_begin();
   xTaskCreatePinnedToCore(measureTask, "measure", 8192, nullptr, 1, nullptr, 1);
+  enableLoopWDT();   // loop() stuck > 5 s (network stall) -> reboot and reconnect instead of hanging
 }
 
 void loop() {

@@ -8,6 +8,7 @@ struct BleResult {
   float rssiSd;
   uint16_t samples;   // advertisements received from the target
   uint16_t devices;   // distinct addresses heard in the window
+  String names;       // distinct advertised names heard, comma-separated (diagnostics)
 };
 
 void ble_begin();

@@ -262,7 +262,14 @@ async def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
 
     bridge = Bridge(simulate=args.simulate)
-    app = web.Application()
+
+    @web.middleware
+    async def no_cache(request, handler):   # phones otherwise keep stale app.js / styles.css
+        response = await handler(request)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+    app = web.Application(middlewares=[no_cache])
     app.router.add_get("/ws", bridge.ws_handler)
     app.router.add_get("/api/sessions", bridge.api_sessions)
     app.router.add_get("/api/sessions/{name}", bridge.api_session)

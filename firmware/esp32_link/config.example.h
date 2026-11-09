@@ -15,9 +15,9 @@
 
 // Fixed BLE beacon, matched by advertised name (phones randomise their MAC address).
 // nRF Connect -> Advertiser: put "Complete Local Name" in the ADVERTISING data (not only in the
-// scan response), or set BLE_ACTIVE_SCAN to 1.
+// scan response). Active scan (1) also reads scan responses, which nRF Connect often uses for the name.
 #define BLE_TARGET_NAME "ROVER-BEACON"
-#define BLE_ACTIVE_SCAN 0
+#define BLE_ACTIVE_SCAN 1
 #define BLE_SCAN_MS 3000
 
 // Count other access points on our channel at every stop (adds ~1.5 s per stop).

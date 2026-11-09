@@ -8,18 +8,21 @@ namespace {
 struct ScanAccumulator : public NimBLEScanCallbacks {
   std::string target;
   std::set<std::string> addresses;
+  std::set<std::string> names;
   uint32_t n = 0;
   double sum = 0, sumSq = 0;
 
   void reset(const char *name) {
     target = name;
     addresses.clear();
+    names.clear();
     n = 0;
     sum = sumSq = 0;
   }
 
   void onResult(const NimBLEAdvertisedDevice *dev) override {
     addresses.insert(dev->getAddress().toString());
+    if (dev->haveName() && names.size() < 12) names.insert(dev->getName());
     if (dev->haveName() && dev->getName() == target) {
       int rssi = dev->getRSSI();
       n++;
@@ -56,6 +59,10 @@ BleResult ble_scan(uint32_t ms, const char *targetName, bool active) {
   BleResult r{};
   r.devices = acc.addresses.size();
   r.samples = acc.n;
+  for (const std::string &name : acc.names) {
+    if (r.names.length()) r.names += ',';
+    r.names += name.c_str();
+  }
   r.seen = acc.n > 0;
   if (r.seen) {
     r.rssiMean = acc.sum / acc.n;
