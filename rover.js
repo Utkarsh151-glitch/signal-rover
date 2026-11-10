@@ -7,7 +7,8 @@
 
   const state = {
     ws: null, connected: false, status: {}, pose: null, poseAt: 0,
-    records: [], session: '–', trail: [], layer: 'wifi', heat: true, follow: true,
+    records: [], session: '–', trail: [], layer: 'wifi', heat: true,
+    tapMode: true, pending: null,   // tapMode: the user taps the rover's spot (no encoder/MPU yet)
     auto: { on: false, thr: 3, min: 0.3, max: 1.5 }, progress: null, selected: null,
   };
 
@@ -42,6 +43,7 @@
         state.session = m.name; state.selected = null; heatCache = null; break;
       case 'record':
         state.records.push(m); heatCache = null;
+        if (!m.auto) state.pending = null;
         if (m.auto) toast(`Point ${m.seq} marked (${m.trigger === 'rssi' ? 'signal changed' : m.trigger === 'distance' ? 'distance' : 'start'}) · ${fmt(m.wifi_rssi, 1)} dBm`);
         else toast(`Full measurement ${m.seq} saved · ${fmt(m.wifi_rssi, 1)} dBm`);
         break;
@@ -87,6 +89,7 @@
   }
   joy.addEventListener('pointerdown', (e) => {
     e.preventDefault();
+    if (state.progress) { toast('Measuring: keep the rover still until the point appears', true); return; }
     joy.setPointerCapture(e.pointerId);
     active = e.pointerId; joy.classList.add('active');
     fromPointer(e); pushDrive(); requestWake();
@@ -101,7 +104,7 @@
     if (sendStop) { send({ cmd: 'drive', l: 0, r: 0 }); setTimeout(() => send({ cmd: 'drive', l: 0, r: 0 }), 120); }
   }
   function driving() { return active !== null || keyVec.t || keyVec.s; }
-  function pushDrive() { if (driving()) send({ cmd: 'drive', l: out.l, r: out.r }); }
+  function pushDrive() { if (driving() && !state.progress) send({ cmd: 'drive', l: out.l, r: out.r }); }
   setInterval(pushDrive, DRIVE_MS);
 
   $('stopBtn').addEventListener('click', () => { release(true); toast('Stopped'); });
@@ -155,10 +158,12 @@
 
   // ---------------------------------------------------------------- actions
   $('measureBtn').addEventListener('click', () => {
-    const p = state.pose;
-    if (!p) { toast('No rover position yet', true); return; }
+    const spot = state.tapMode ? state.pending : state.pose;
+    if (!spot) { toast(state.tapMode ? 'First tap the rover’s spot on the map' : 'No rover position yet', true); return; }
     release(true);
-    if (send({ cmd: 'measure', x: p.x, y: p.y })) { state.progress = { pct: 2, stage: 'start' }; render(); toast('Full measurement: keep the rover still (~20 s)'); }
+    if (send({ cmd: 'measure', x: +spot.x.toFixed(2), y: +spot.y.toFixed(2) })) {
+      state.progress = { pct: 2, stage: 'start' }; render(); toast('Measuring: keep the rover still (~20 s)');
+    }
   });
   $('zeroBtn').addEventListener('click', () => {
     if (!confirm('Make the rover\'s current spot the start (0, 0)? Use this before you begin; points already on the map keep their old positions.')) return;
@@ -174,7 +179,10 @@
     render();
   }));
   $('heatBtn').addEventListener('click', () => { state.heat = !state.heat; $('heatBtn').setAttribute('aria-pressed', state.heat); render(); });
-  $('followBtn').addEventListener('click', () => { state.follow = !state.follow; $('followBtn').setAttribute('aria-pressed', state.follow); render(); });
+  $('tapBtn').addEventListener('click', () => {
+    state.tapMode = !state.tapMode; state.pending = null; store.set('tapMode', state.tapMode);
+    $('tapBtn').setAttribute('aria-pressed', state.tapMode); render();
+  });
 
   // ---------------------------------------------------------------- metrics + colour
   const LAYERS = {
@@ -202,8 +210,13 @@
     const add = (x, y) => { xs.push(x); ys.push(y); };
     add(0, 0);
     state.records.forEach((r) => add(r.x, r.y));
-    if (!state.follow || !state.pose) state.trail.forEach(([x, y]) => add(x, y));
-    if (state.pose) add(state.pose.x, state.pose.y);
+    if (state.tapMode) {   // a room-sized area to tap in, growing with the points
+      add(-0.2, -0.2); add(4.2, 4.2);
+      if (state.pending) add(state.pending.x, state.pending.y);
+    } else {
+      state.trail.forEach(([x, y]) => add(x, y));
+      if (state.pose) add(state.pose.x, state.pose.y);
+    }
     let x0 = Math.min(...xs) - 1, x1 = Math.max(...xs) + 1, y0 = Math.min(...ys) - 1, y1 = Math.max(...ys) + 1;
     const span = Math.max(4, x1 - x0, y1 - y0);
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
@@ -218,7 +231,7 @@
     const b = bounds();
     const scale = Math.min(w, h) / b.span, ox = (w - b.span * scale) / 2, oy = (h - b.span * scale) / 2;
     const X = (x) => ox + (x - b.x0) * scale, Y = (y) => h - oy - (y - b.y0) * scale;
-    view = { X, Y, scale };
+    view = { X, Y, scale, invX: (px) => b.x0 + (px - ox) / scale, invY: (py) => b.y0 + (h - oy - py) / scale };
     const L = LAYERS[state.layer];
 
     // grid
@@ -249,7 +262,7 @@
     ctx.fillStyle = '#8ba6b8'; ctx.fillText('start', X(0) + 7, Y(0) + 13);
 
     // trail
-    if (state.trail.length > 1) {
+    if (!state.tapMode && state.trail.length > 1) {
       ctx.strokeStyle = 'rgba(67,226,223,.55)'; ctx.lineWidth = 2; ctx.setLineDash([5, 5]);
       ctx.beginPath(); state.trail.forEach(([x, y], i) => (i ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y)))); ctx.stroke();
       ctx.setLineDash([]);
@@ -265,8 +278,16 @@
       ctx.fill(); ctx.stroke();
     }
 
-    // rover + front ray
-    const p = state.pose;
+    // tapped measurement spot
+    if (state.tapMode && state.pending) {
+      const px = X(state.pending.x), py = Y(state.pending.y), pulse = 14 + 4 * Math.sin(performance.now() / 180);
+      ctx.strokeStyle = '#f4bb69'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(px, py, pulse, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(px - 9, py); ctx.lineTo(px + 9, py); ctx.moveTo(px, py - 9); ctx.lineTo(px, py + 9); ctx.stroke();
+    }
+
+    // rover + front ray (only when the rover tracks its own position)
+    const p = state.tapMode ? null : state.pose;
     if (p) {
       const th = (p.theta * Math.PI) / 180, px = X(p.x), py = Y(p.y);
       if (p.front != null) {
@@ -310,9 +331,14 @@
   cv.addEventListener('click', (e) => {
     if (!view) return;
     const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
-    let best = null, bd = 26;
+    let best = null, bd = state.tapMode ? 16 : 26;
     for (const rec of state.records) { const d = Math.hypot(view.X(rec.x) - mx, view.Y(rec.y) - my); if (d < bd) { bd = d; best = rec; } }
-    state.selected = best; render();
+    state.selected = best;
+    if (!best && state.tapMode && !state.progress) {
+      const snap = (v) => Math.round(v / 0.05) * 0.05;
+      state.pending = { x: snap(view.invX(mx)), y: snap(view.invY(my)) };
+    }
+    render();
   });
 
   // ---------------------------------------------------------------- render
@@ -339,7 +365,7 @@
     let msg = '', red = true;
     if (!state.connected) msg = 'Not connected to the laptop. Is the bridge running and the phone on the same hotspot?';
     else if (!s.esp) msg = 'ESP32 offline: power the rover and check the hotspot.';
-    else if (!fresh) { msg = 'No rover position: is the STM32 running the rover firmware?'; red = false; }
+    else if (!fresh) { msg = 'Rover (STM32) not answering: check its power and the A9/A10 link.'; red = false; }
     else if (p.blocked) msg = 'Obstacle ahead (< 20 cm): forward is blocked. Reverse or turn.';
     else if (p.busy && !state.progress) { msg = 'Marking a point…'; red = false; }
     banner.textContent = msg; banner.className = 'banner' + (msg ? ' show' : '') + (red ? ' red' : ' amber');
@@ -349,12 +375,18 @@
     const r = state.selected;
     $('info').innerHTML = r
       ? `<b>${r.auto ? 'Auto' : 'Full'} point ${r.seq}</b> at (${fmt(r.x, 2)}, ${fmt(r.y, 2)}) m · Wi-Fi <b>${fmt(r.wifi_rssi, 1)}</b> dBm · BLE ${fmt(r.ble_rssi, 1)} · loss ${fmt(r.loss_pct)} % · ${fmt(r.rtt_median ?? r.rtt_ms, 0)} ms`
-      : p ? `Rover at (${fmt(p.x, 2)}, ${fmt(p.y, 2)}) m, heading ${fmt(p.theta)}°${p.imu_ok === false ? ' · <b>no MPU: turns are not tracked</b>' : ''}` : 'Tap a point to see its readings.';
+      : state.tapMode
+        ? (state.pending ? `Spot <b>(${fmt(state.pending.x, 2)}, ${fmt(state.pending.y, 2)}) m</b>: stop the rover there and press <b>Measure</b>.`
+                         : 'Drive, stop, then <b>tap the rover’s spot</b> on the map and press <b>Measure</b>. Grid lines are 0.5 m; the cross is the start.')
+        : p ? `Rover at (${fmt(p.x, 2)}, ${fmt(p.y, 2)}) m, heading ${fmt(p.theta)}°${p.imu_ok === false ? ' · <b>no MPU: turns are not tracked</b>' : ''}` : 'Tap a point to see its readings.';
 
     const pr = state.progress;
     $('progress').classList.toggle('show', !!pr);
     $('progressBar').style.width = pr ? `${pr.pct}%` : '0';
-    $('measureBtn').disabled = !fresh || !!pr;
+    $('measureBtn').disabled = !s.esp || !!pr || (state.tapMode ? !state.pending : !fresh);
+    $('measureBtn').textContent = pr ? `Measuring… ${pr.pct}%` : state.tapMode && !state.pending ? 'Tap the spot first' : 'Measure';
+    $('autoCard').classList.toggle('off', state.tapMode);
+    joy.classList.toggle('locked', !!pr);
     $('session').textContent = `Session ${state.session} · ${s.ssid ? 'Wi-Fi ' + s.ssid : 'no ESP32'}`;
     draw();
   }
@@ -362,10 +394,13 @@
   // ---------------------------------------------------------------- start
   $('speed').value = store.get('speed', 55); $('speedOut').textContent = `${$('speed').value} %`;
   state.layer = store.get('layer', 'wifi');
+  state.tapMode = store.get('tapMode', true); $('tapBtn').setAttribute('aria-pressed', state.tapMode);
+  if (state.tapMode && state.auto.on) { /* auto-mark is meaningless without odometry */ }
   document.querySelectorAll('[data-layer]').forEach((x) => x.setAttribute('aria-pressed', x.dataset.layer === state.layer));
   syncAutoUi();
   addEventListener('resize', () => { heatCache = null; render(); });
   setInterval(render, 500);   // pose freshness + banner even when nothing arrives
+  setInterval(() => { if (state.tapMode && state.pending) draw(); }, 60);   // pulse the tapped spot
   connect();
   render();
 })();
