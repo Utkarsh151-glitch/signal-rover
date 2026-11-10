@@ -413,7 +413,8 @@ void setup() {
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
   WiFi.setSleep(false);   // no modem sleep: RTT/loss must reflect the link, not power save
-  WiFi.begin(WIFI_SSID, WIFI_PASS);
+  if (strlen(WIFI_PASS)) WiFi.begin(WIFI_SSID, WIFI_PASS);
+  else WiFi.begin(WIFI_SSID);   // open network, e.g. a phone hotspot without a password
   Serial.printf("[NET] joining '%s' ...\n", WIFI_SSID);
 
   if (strlen(BRIDGE_HOST)) {
