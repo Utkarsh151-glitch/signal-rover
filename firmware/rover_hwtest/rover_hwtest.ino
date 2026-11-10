@@ -28,7 +28,7 @@
 #define I2C_SCL PB10
 
 #define MAX_PCT 70
-#define MAX_MS 2500
+#define MAX_MS 8000   // long enough to measure with a multimeter (wheels in the air)
 #define ECHO_TIMEOUT_US 70000UL   // > 38 ms "no object" pulse; 0 = no pulse at all (wiring)
 
 struct HwTest {
@@ -196,11 +196,18 @@ void scanAndInitImu() {
 }
 
 void readImu() {
+  static uint8_t failStreak = 0;
   uint8_t b[14];
   if (!i2cRead(0x3B, b, 14)) {
     hw.imu_errs++;
+    if (++failStreak >= 5) {   // MPU lost (loose wire?): stop hammering the bus, re-check in 1 s
+      failStreak = 0;
+      hw.imu_ok = 0;
+      nextScan = millis() + 1000;
+    }
     return;
   }
+  failStreak = 0;
   hw.imu_reads++;
   hw.ax = (int16_t)(b[0] << 8 | b[1]);
   hw.ay = (int16_t)(b[2] << 8 | b[3]);
