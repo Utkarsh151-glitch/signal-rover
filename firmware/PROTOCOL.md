@@ -32,6 +32,9 @@ Example: `$HB,15230,-1250,1*` + checksum → `$HB,15230,-1250,1*09` (see `nmea_c
 | `$MEAS,seq,x_mm,y_mm` | Start a measurement stop at (x, y). Phase 1: position comes from the dashboard click. |
 | `$CFG,key,value` | Change a setting. Keys: `dwell_ms` (500–10000, default 1500), `hb_ms` (200–10000, default 1000). |
 | `$PING,n` | Link test; STM32 answers `$PONG,n`. |
+| `$DRV,left_pct,right_pct,ttl_ms` | Rover: drive both sides (−100..100, capped at `MAX_DUTY` = 80). The motors stop by themselves `ttl_ms` (≤ 1000, ESP32 sends 500) after the last `$DRV`; the phone repeats it every 100 ms while the joystick is held. Forward motion is refused while the front sensor reads < 20 cm. Ignored while calibrating or during a `$MEAS` stop. No reply. |
+| `$STOP` | Rover: motors off now. |
+| `$ZERO` | Rover: the current position becomes (0, 0) and the heading 0. Answer `$OK,ZERO`. |
 
 ### STM32 → ESP32
 
@@ -43,6 +46,7 @@ Example: `$HB,15230,-1250,1*` + checksum → `$HB,15230,-1250,1*09` (see `nmea_c
 | `$HB,uptime_ms,theta_mdeg,imu_ok` | Heartbeat every `hb_ms` (1 s) while idle (also while calibrating). |
 | `$OK,key` / `$ERR,reason` | Answer to `$CFG` (reasons: `key`, `range`, `busy`). |
 | `$PONG,n` | Answer to `$PING`. |
+| `$POS,x_mm,y_mm,theta_mdeg,front_mm,flags` | Rover, 10 Hz: odometry position (encoder distance × gyro heading), front HC-SR04 distance (−1 = nothing within ~4 m), flags bit0 motors on, bit1 forward blocked, bit2 imu_ok. Not echoed to the bridge as a raw line. |
 
 ### During a stop
 
@@ -54,10 +58,12 @@ Example: `$HB,15230,-1250,1*` + checksum → `$HB,15230,-1250,1*09` (see `nmea_c
 4. ESP32 runs its Wi-Fi / link / BLE tests in parallel with the dwell, then waits for `$STM`
    (timeout 5 s → `stm_ok=false` in the record).
 
-### Reserved for the rover phase (not implemented yet)
+### Remote-control rover: safety chain
 
-`$DRV,left_pct,right_pct,ms` · `$STOP` · `$GOTO,x_mm,y_mm` · `$POSE,x_mm,y_mm,theta_mdeg,v_mmps` ·
-`$RNG,front_mm,left_mm,right_mm`
+Phone joystick → bridge → ESP32 → `$DRV` with a 500 ms ttl. The cut-off runs in the STM32's SysTick
+interrupt, so the motors stop if *anything* in the chain stops: finger lifted (the page sends a stop),
+page closed (the bridge sends a stop when that browser disconnects), Wi-Fi or bridge lost (the ESP32 sends
+`$STOP` when its TCP link drops), or the ESP32 itself hangs (no more `$DRV`, ttl expires).
 
 ## 2. ESP32 ↔ laptop bridge (Wi-Fi)
 
@@ -83,7 +89,16 @@ ESP32 → bridge:
 {"type":"stm","line":"$HB,15230,-1250,1*09"}          (raw STM32 lines, for the debug console)
 {"type":"pong","n":1}
 {"type":"error","msg":"…"}
+{"type":"pose","x":1.24,"y":0.31,"theta":12.5,"front":0.86,"moving":true,"blocked":false,"imu_ok":true,
+ "rssi":-63.2,"auto":true,"busy":false}                (rover, 5 Hz; rssi = smoothed Wi-Fi RSSI)
+{"type":"record","auto":true,"trigger":"first"|"rssi"|"distance", …}   (auto-mark, see below)
 ```
+
+**Auto-mark** (ESP32): Wi-Fi RSSI is sampled every 100 ms and smoothed (EMA, α = 0.25). A quick record is
+taken without stopping when the rover is at least `min` m from the last mark and the smoothed RSSI has
+changed by ≥ `thr` dB since that mark, or when it is `max` m away regardless (plus one where auto-mark is
+switched on). A quick record has 5 RSSI samples, 10 pings to the AP (`n_tx` = 10) and an 800 ms BLE scan, no
+co-channel scan and no `$MEAS` stop; `co_channel_aps` is null. The bridge gives it a `seq` and `ts`.
 
 Units: x, y in metres; θ in degrees; RSSI in dBm; RTT / jitter in ms; `ts` = Unix seconds from the
 bridge clock (the ESP32 copies it from the `measure` command). `ble_rssi` is `null` when the beacon
@@ -95,6 +110,9 @@ Bridge → ESP32:
 {"cmd":"measure","seq":7,"x":2.4,"y":1.8,"ts":1730620000}
 {"cmd":"config","key":"dwell_ms","value":1500}
 {"cmd":"ping","n":1}
+{"cmd":"drive","l":60,"r":60}                       (rover; l = r = 0 → $STOP)
+{"cmd":"zero"}
+{"cmd":"auto","on":true,"thr":3.0,"min":0.3,"max":1.5}
 ```
 
 ### UDP 5005: link test (paper eq. 12)
@@ -115,7 +133,10 @@ plus every `live`, `progress`, `record`, `stm` message from the ESP32 unchanged,
 `{"type":"session","name":…,"records":[…]}` when a browser connects.
 
 Browser → bridge: `{"cmd":"measure","x":2.4,"y":1.8}`, `{"cmd":"config",…}`, `{"cmd":"ping"}`,
-`{"cmd":"new_session"}`. The bridge adds `seq` and `ts` before forwarding to the ESP32.
+`{"cmd":"new_session"}`, and for the rover `{"cmd":"drive","l","r"}`, `{"cmd":"zero"}`,
+`{"cmd":"auto",…}`. The bridge adds `seq` and `ts` to `measure` before forwarding to the ESP32, keeps the
+auto-mark settings (re-sent to the ESP32 after it reconnects and to every new browser as
+`{"type":"auto",…}`), and sends a stop if the browser that was driving disconnects.
 
-HTTP: `GET /` → dashboard, `GET /api/sessions` → list, `GET /api/sessions/<name>` → records of one
+HTTP: `GET /` → dashboard, `GET /rover` → phone remote control (`dashboard/rover.html`), `GET /api/sessions` → list, `GET /api/sessions/<name>` → records of one
 saved session (from `data/sessions/<name>.jsonl`).

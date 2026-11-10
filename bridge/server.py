@@ -4,6 +4,7 @@
     python bridge/server.py --simulate   # fake ESP32, no hardware needed
 
 - http://localhost:8000          dashboard (static files from ../dashboard)
+- http://localhost:8000/rover    phone page: drive the rover, auto-mark settings, live map
 - ws://localhost:8000/ws         browser <-> bridge (JSON)
 - GET /api/sessions[/<name>]     saved sessions
 - TCP 5006                       ESP32 link (JSON lines)
@@ -37,7 +38,7 @@ CSV_FIELDS = ["seq", "ts", "x", "y", "theta", "wifi_rssi", "wifi_rssi_sd", "chan
               "link_target", "gateway", "loss_pct", "n_tx", "n_rx", "rtt_ms", "rtt_median", "rtt_min",
               "rtt_max", "jitter_ms", "bridge_loss_pct", "bridge_rtt_ms", "bridge_jitter_ms",
               "ble_rssi", "ble_rssi_sd", "ble_samples", "ble_devices", "co_channel_aps",
-              "stm_ok", "imu_ok", "gyro_bias", "stm_temp", "battery_v", "data_type"]
+              "stm_ok", "imu_ok", "gyro_bias", "stm_temp", "battery_v", "data_type", "auto", "trigger"]
 
 log = logging.getLogger("bridge")
 
@@ -95,6 +96,8 @@ class Bridge:
         self.seq = 0
         self.session = Session()
         self.beacon = None
+        self.auto_cfg = {"cmd": "auto", "on": False, "thr": 3.0, "min": 0.3, "max": 1.5}
+        self.driver = None   # browser that sent the last non-zero drive command
 
     # ---------------------------------------------------------------- browser side
     def status(self):
@@ -119,19 +122,41 @@ class Bridge:
         await ws.send_str(json.dumps(self.status()))
         await ws.send_str(json.dumps({"type": "session", "name": self.session.name,
                                       "records": self.session.records, "live": True}))
+        await ws.send_str(json.dumps({**self.auto_cfg, "type": "auto"}))
         try:
             async for msg in ws:
                 if msg.type == WSMsgType.TEXT:
                     try:
-                        await self.from_browser(json.loads(msg.data))
+                        await self.from_browser(json.loads(msg.data), ws)
                     except (ValueError, TypeError) as e:
                         await ws.send_str(json.dumps({"type": "error", "msg": f"bad command: {e}"}))
         finally:
             self.browsers.discard(ws)
+            if self.driver is ws:   # the phone that was driving went away: stop now, not after the ttl
+                self.driver = None
+                await self.to_esp({"cmd": "drive", "l": 0, "r": 0})
         return ws
 
-    async def from_browser(self, cmd):
+    async def from_browser(self, cmd, ws=None):
         kind = cmd.get("cmd")
+        if kind == "drive":
+            clamp = lambda v: max(-100, min(100, int(v)))
+            out = {"cmd": "drive", "l": clamp(cmd.get("l", 0)), "r": clamp(cmd.get("r", 0))}
+            self.driver = ws if (out["l"] or out["r"]) else None
+            await self.to_esp(out)
+            return
+        if kind == "zero":
+            await self.to_esp({"cmd": "zero"})
+            return
+        if kind == "auto":
+            self.auto_cfg = {"cmd": "auto", "on": bool(cmd.get("on")),
+                             "thr": float(cmd.get("thr", 3.0)), "min": float(cmd.get("min", 0.3)),
+                             "max": float(cmd.get("max", 1.5))}
+            await self.to_esp(self.auto_cfg)
+            await self.broadcast({**self.auto_cfg, "type": "auto"})
+            log.info("auto-mark %s: %.1f dB, %.2f-%.2f m", "ON" if self.auto_cfg["on"] else "off",
+                     self.auto_cfg["thr"], self.auto_cfg["min"], self.auto_cfg["max"])
+            return
         if kind == "measure":
             self.seq += 1
             out = {"cmd": "measure", "seq": self.seq, "x": round(float(cmd["x"]), 3),
@@ -165,6 +190,11 @@ class Bridge:
             self.stm_ok = bool(msg.get("stm_ok"))
             log.info("ESP32 hello: ip=%s ssid=%s fw=%s", msg.get("ip"), msg.get("ssid"), msg.get("fw"))
             await self.broadcast(self.status())
+            await self.to_esp(self.auto_cfg)   # an ESP32 reboot forgets the auto-mark settings
+            return
+        if kind == "pose":
+            self.last_pose = msg
+            await self.broadcast(msg)
             return
         if kind == "live":
             self.last_live = msg
@@ -173,6 +203,10 @@ class Bridge:
                 await self.broadcast(self.status())
         elif kind == "record":
             msg["data_type"] = "simulated" if self.simulate else "measured"
+            if msg.get("auto"):   # auto-marks are numbered by the ESP32: give them bridge seq + time
+                self.seq += 1
+                msg["seq"] = self.seq
+                msg["ts"] = int(time.time())
             self.session.add(msg)
             log.info("record #%s at (%.2f, %.2f): wifi %s dBm, AP loss %s %%, AP rtt median %s ms, ble %s dBm",
                      msg.get("seq"), msg.get("x", 0), msg.get("y", 0), msg.get("wifi_rssi"),
@@ -278,6 +312,7 @@ async def main():
     app.router.add_get("/api/sessions", bridge.api_sessions)
     app.router.add_get("/api/sessions/{name}", bridge.api_session)
     app.router.add_get("/", lambda r: web.FileResponse(DASHBOARD / "index.html"))
+    app.router.add_get("/rover", lambda r: web.FileResponse(DASHBOARD / "rover.html"))
     app.router.add_static("/", DASHBOARD)
     runner = web.AppRunner(app)
     await runner.setup()
@@ -302,7 +337,7 @@ async def main():
 
     ips = local_ipv4s()
     print("=" * 64)
-    print(f" Dashboard:  http://localhost:{args.port}")
+    print(f" Dashboard:  http://localhost:{args.port}    Rover control (phone): http://<laptop IP>:{args.port}/rover")
     print(f" Laptop IPs: {', '.join(ips) or '(none)'}")
     if args.simulate:
         print(" Mode:       SIMULATED ESP32 (no hardware)")

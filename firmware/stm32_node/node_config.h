@@ -9,7 +9,7 @@
 #define ENABLE_PROBE_CAPTURE 0   // TIM1 update -> DMA1 Ch5 sampling of PB12..PB15 (paper Section IV)
 #endif
 #ifndef ROVER_ENABLED
-#define ROVER_ENABLED 0          // TB6612 motors, LM393 encoders, HC-SR04 rangers (phase 2)
+#define ROVER_ENABLED 1          // remote-control rover: L298N motors, one LM393 encoder, front HC-SR04
 #endif
 
 // Link to ESP32: USART1, PA9 = TX -> ESP32 GPIO16, PA10 = RX <- ESP32 GPIO17
@@ -22,25 +22,24 @@
 #define IMU_I2C_HZ 400000
 #define IMU_ADDR 0x68
 
-// On-board LED (active low). Shared with TB6612 STBY in the rover phase.
+// On-board LED (active low). Status only: the L298N has no STBY pin.
 #define LED_PIN PC13
 
-// Rover phase pins (reserved, unused while ROVER_ENABLED == 0)
-#define MOTOR_PWMA_PIN PA0   // TIM2 CH1, 20 kHz
-#define MOTOR_PWMB_PIN PA1   // TIM2 CH2
-#define MOTOR_AIN1_PIN PB0
-#define MOTOR_AIN2_PIN PB1
-#define MOTOR_BIN1_PIN PB8
-#define MOTOR_BIN2_PIN PB9
-#define MOTOR_STBY_PIN PC13
-#define ENC_LEFT_PIN PA6     // TIM3 CH1 (PA7 reserved for a B channel)
-#define ENC_RIGHT_PIN PB6    // TIM4 CH1 (unused: rover has one encoder)
-#define US_TRIG_F_PIN PA2
-#define US_TRIG_L_PIN PA4
-#define US_TRIG_R_PIN PB5
-#define US_ECHO_F_PIN PB7    // EXTI7, 5 V-tolerant (FT): direct wire, no divider
-#define US_ECHO_L_PIN PA5    // EXTI5
-#define US_ECHO_R_PIN PA8    // EXTI8, 5 V-tolerant (FT): direct wire, no divider
+// Rover (L298N). Channel A = both left motors (OUT1/OUT2), channel B = both right motors (OUT3/OUT4).
+// rover.cpp's SysTick cut-off writes TIM2 CCR1/CCR2 and GPIOB BRR bits 0/1/8/9 directly:
+// keep ENA/ENB on PA0/PA1 and IN1..IN4 on PB0/PB1/PB8/PB9.
+#define MOTOR_ENA_PIN PA0    // TIM2 CH1 PWM (left speed)
+#define MOTOR_ENB_PIN PA1    // TIM2 CH2 PWM (right speed)
+#define MOTOR_IN1_PIN PB0    // left direction
+#define MOTOR_IN2_PIN PB1
+#define MOTOR_IN3_PIN PB8    // right direction
+#define MOTOR_IN4_PIN PB9
+#define MOTOR_PWM_HZ 1000    // the L298N's bipolar outputs switch cleanly at 1 kHz
+#define ENC_PIN PA6          // LM393 D0, the only wheel encoder (3.3 V supply: PA6 is not 5 V tolerant)
+#define ENC_ON_LEFT 1        // 1 = the slotted disk is on a left wheel (wiring guide: front-left)
+#define US_TRIG_PIN PA2      // front HC-SR04
+#define US_ECHO_PIN PB7      // EXTI7, 5 V-tolerant (FT): direct wire, no divider
+// Spare: PA4, PA5, PA7, PA8, PB5, PB6.
 // PA13 / PA14 = SWD: never reuse. PB12..PB15 = probe CH0..CH3: never reuse.
 
 // Timing

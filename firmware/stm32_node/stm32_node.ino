@@ -1,7 +1,9 @@
-// Signal Rover - STM32 measurement node (phase 1: hand-carried, no motors).
+// Signal Rover - STM32 node: measurement stops + remote-control rover (ROVER_ENABLED, see rover.h).
 //
 // Owns heading (MPU-6050 gyro, 200 Hz), coordinates measurement stops with the ESP32 over
-// USART1 (PA9/PA10), and reports a position/heading-tagged $STM record per stop.
+// USART1 (PA9/PA10), and reports a position/heading-tagged $STM record per stop. On the rover it
+// also drives the L298N ($DRV with a dead-man timeout), stops for obstacles (front HC-SR04), tracks
+// position (encoder + gyro) and streams it as $POS.
 // Protocol: ../PROTOCOL.md. Build settings: ../../docs/FLASHING.md.
 //
 // LED PC13: slow blink = idle OK, fast blink = calibrating or measuring (keep still),
@@ -59,6 +61,9 @@ struct StopRequest { long seq, x, y; } stopReq;
 volatile uint32_t imuTicks = 0;
 uint32_t handledTicks = 0;
 extern "C" void HAL_SYSTICK_Callback(void) {
+#if ROVER_ENABLED
+  rover_tick_1ms();   // motor dead-man cut-off, independent of loop()
+#endif
   static uint8_t div = 0;
   if (++div >= 1000 / IMU_RATE_HZ) {
     div = 0;
@@ -106,11 +111,7 @@ void sampleImu() {
   lastTempC = imu.tempC(s);
   lastSample = s;
   float yawRate = upAxis.dot(w - gyroBias);
-#if ROVER_ENABLED
-  heading.update(yawRate, dt, rover_encoder_dtheta_deg(), 0.98f);
-#else
-  heading.update(yawRate, dt);
-#endif
+  heading.update(yawRate, dt);   // gyro only: one encoder cannot measure turning
   if (state != State::Idle) {
     still.add(w, acc);
     tempStats.add(lastTempC);
@@ -176,6 +177,9 @@ void handleMessage(const LinkMessage &m) {
   if (!strcmp(type, "MEAS") && m.count >= 4) {
     if (state == State::Stop) { uplink.sendf("ERR,busy"); return; }
     stopReq = {m.num(1), m.num(2), m.num(3)};
+#if ROVER_ENABLED
+    rover_stop();   // a full measurement needs the rover standing still (also re-estimates gyro bias)
+#endif
     uplink.sendf("ACK,%ld", stopReq.seq);
     state = State::Stop;
     phaseStartMs = millis();
@@ -185,11 +189,20 @@ void handleMessage(const LinkMessage &m) {
     handleConfig(m);
   } else if (!strcmp(type, "PING")) {
     uplink.sendf("PONG,%ld", m.num(1));
-  } else if (!strcmp(type, "DRV") || !strcmp(type, "STOP") || !strcmp(type, "GOTO")) {
+  } else if (!strcmp(type, "DRV") || !strcmp(type, "STOP") || !strcmp(type, "ZERO")) {
 #if ROVER_ENABLED
-    if (!strcmp(type, "DRV")) rover_drive(m.num(1), m.num(2), m.num(3));
-    else rover_stop();
-    uplink.sendf("OK,%s", type);
+    if (!strcmp(type, "DRV") && m.count >= 3) {
+      // $DRV,left_pct,right_pct[,ttl_ms]: no reply (it repeats every 100 ms). Ignored while the
+      // rover must stand still (boot calibration, measurement stop).
+      if (state == State::Idle) rover_drive(m.num(1), m.num(2), m.num(3, 500));
+      else rover_stop();
+    } else if (!strcmp(type, "STOP")) {
+      rover_stop();
+    } else if (!strcmp(type, "ZERO")) {
+      rover_zero();
+      heading.reset(0);
+      uplink.sendf("OK,ZERO");
+    }
 #else
     uplink.sendf("ERR,rover_disabled");
 #endif
@@ -249,7 +262,14 @@ void loop() {
   }
 
 #if ROVER_ENABLED
-  rover_poll();
+  rover_poll(heading.thetaDeg());
+  static uint32_t lastPoseMs = 0;
+  if (now - lastPoseMs >= POSE_MS) {
+    lastPoseMs = now;
+    // $POS,x_mm,y_mm,theta_mdeg,front_mm,flags  (flags: bit0 motors on, bit1 blocked, bit2 imu_ok)
+    uplink.sendf("POS,%ld,%ld,%ld,%ld,%u", rover_x_mm(), rover_y_mm(), lroundf(heading.thetaDeg() * 1000),
+                 rover_front_mm(), (unsigned)(rover_flags() | (imuOk ? 4 : 0)));
+  }
 #endif
   updateLed();
 }

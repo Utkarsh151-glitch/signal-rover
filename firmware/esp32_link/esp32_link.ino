@@ -2,7 +2,9 @@
 //
 // Measures Wi-Fi RSSI, UDP packet loss / RTT (paper eq. 12) and BLE beacon RSSI at each stop,
 // merges them with the STM32's $STM heading record and sends one JSON record to the laptop
-// bridge. Protocol: ../PROTOCOL.md. Settings: config.h (copy config.example.h).
+// bridge. Remote-control rover: relays drive commands to the STM32 ($DRV with a dead-man ttl),
+// forwards its pose, and auto-marks a quick record when the smoothed RSSI changes by a threshold.
+// Protocol: ../PROTOCOL.md. Settings: config.h (copy config.example.h).
 //
 // Board: "ESP32 Dev Module", Partition Scheme "Huge APP (3MB No OTA/1MB SPIFFS)".
 // USB serial (115200) is the debug window: every STM32 line is echoed with an [STM] prefix.
@@ -30,6 +32,15 @@
 #define ACK_TIMEOUT_MS 400
 #define STM_TIMEOUT_MS 5000
 
+// Remote-control rover
+#define DRIVE_TTL_MS 500        // each $DRV keeps the motors on this long; the phone repeats it every 100 ms
+#define POSE_SEND_MS 200        // pose to the bridge (5 Hz)
+#define RSSI_EMA_MS 100         // Wi-Fi RSSI sampling for the auto-mark trigger
+#define RSSI_EMA_ALPHA 0.25f    // ~0.4 s time constant
+#define QUICK_RSSI_SAMPLES 5
+#define QUICK_PINGS 10          // to the AP, 20 ms apart
+#define QUICK_BLE_MS 800
+
 NmeaLink stm(Serial2);
 WiFiClient bridge;
 WiFiUDP discovery;
@@ -53,13 +64,28 @@ struct StmRecord {
 StmRecord stmRec;
 volatile bool stmRecValid = false;
 
-// Measurement request handed from loop() to the task.
-struct MeasureCmd { long seq; float x, y; uint32_t ts; };
+// Measurement request handed from loop() to the task. quick = auto-mark while driving (no stop).
+struct MeasureCmd { long seq; float x, y; uint32_t ts; bool quick; const char *trigger; };
 QueueHandle_t measureQueue;
 volatile bool measuring = false;
 bool scanCoChannel = SCAN_CO_CHANNEL;
 
+// Rover pose from the STM32's $POS (10 Hz).
+volatile long poseXmm = 0, poseYmm = 0, poseThetaMdeg = 0, poseFrontMm = -1;
+volatile uint8_t poseFlags = 0;
+volatile uint32_t poseMs = 0;
+bool poseSeen = false;
+
+// Auto-mark: a quick record whenever the smoothed RSSI has changed by thrDb since the last mark
+// (at least minM away), or the rover has moved maxM without a mark.
+struct AutoCfg { bool on = false; float thrDb = 3, minM = 0.3f, maxM = 1.5f; } autoCfg;
+float rssiEma = NAN;
+bool haveMark = false;
+float markX = 0, markY = 0, markRssi = 0;
+long autoSeq = 0;
+
 bool stmAlive() { return millis() - stmLastSeenMs < 3000; }
+bool poseFresh() { return poseSeen && millis() - poseMs < 500; }
 
 void bridgeSend(JsonDocument &doc) {
   String line;
@@ -130,7 +156,79 @@ void linkTest(Stats &rtt, uint32_t &nrx) {
   udp.stop();
 }
 
+// Auto-mark while driving: ~1.2 s, no stop. Wi-Fi RSSI, a short ping burst to the AP and a short BLE scan.
+void runQuick(const MeasureCmd &cmd) {
+  Stats rssi;
+  for (int i = 0; i < QUICK_RSSI_SAMPLES; i++) {
+    int r = WiFi.RSSI();
+    if (r != 0) rssi.add(r);
+    delay(20);
+  }
+  int channel = WiFi.channel();
+  IPAddress gateway = WiFi.gatewayIP();
+  PingResult ap = router_ping(gateway, QUICK_PINGS, 20, 300);
+  BleResult ble = ble_scan(QUICK_BLE_MS, BLE_TARGET_NAME, BLE_TARGET_MFG, BLE_ACTIVE_SCAN);
+  WiFi.setSleep(false);
+
+  JsonDocument d;
+  d["type"] = "record";
+  d["auto"] = true;
+  d["trigger"] = cmd.trigger;
+  d["seq"] = cmd.seq;   // the bridge renumbers auto records and stamps ts
+  d["ts"] = 0;
+  d["x"] = cmd.x;
+  d["y"] = cmd.y;
+  d["theta"] = poseThetaMdeg / 1000.0;
+  if (rssi.n) {
+    d["wifi_rssi"] = round(rssi.mean() * 10) / 10;
+    d["wifi_rssi_sd"] = round(rssi.sd() * 100) / 100;
+  } else {
+    d["wifi_rssi"] = nullptr;
+    d["wifi_rssi_sd"] = nullptr;
+  }
+  d["channel"] = channel;
+  d["bssid"] = WiFi.BSSIDstr();
+  auto num = [&](const char *key, double v) {
+    if (isnan(v)) d[key] = nullptr;
+    else d[key] = round(v * 100) / 100;
+  };
+  d["link_target"] = "router";
+  d["gateway"] = gateway.toString();
+  d["loss_pct"] = ap.lossPct;
+  d["n_tx"] = ap.ntx;
+  d["n_rx"] = ap.nrx;
+  num("rtt_ms", ap.mean);
+  num("rtt_median", ap.median);
+  num("rtt_min", ap.min);
+  num("rtt_max", ap.max);
+  num("jitter_ms", ap.jitter);
+  if (ble.seen) {
+    d["ble_rssi"] = round(ble.rssiMean * 10) / 10;
+    d["ble_rssi_sd"] = round(ble.rssiSd * 100) / 100;
+  } else {
+    d["ble_rssi"] = nullptr;
+    d["ble_rssi_sd"] = nullptr;
+  }
+  d["ble_samples"] = ble.samples;
+  d["ble_devices"] = ble.devices;
+  d["co_channel_aps"] = nullptr;
+  d["stm_ok"] = stmAlive();
+  d["imu_ok"] = (poseFlags & 4) != 0;
+#if BATTERY_SENSE
+  d["battery_v"] = round(analogReadMilliVolts(BATTERY_PIN) * 133.0 / 33.0 / 10) / 100;
+#else
+  d["battery_v"] = nullptr;
+#endif
+  bridgeSend(d);
+  Serial.printf("[AUTO] #%ld (%s) at %.2f,%.2f rssi=%.1f AP loss=%.0f%% ble=%s\n", cmd.seq, cmd.trigger,
+                cmd.x, cmd.y, rssi.mean(), ap.lossPct, ble.seen ? String(ble.rssiMean, 1).c_str() : "none");
+}
+
 void runMeasurement(const MeasureCmd &cmd) {
+  if (cmd.quick) {
+    runQuick(cmd);
+    return;
+  }
   long xmm = lroundf(cmd.x * 1000), ymm = lroundf(cmd.y * 1000);
   portENTER_CRITICAL(&stmMux);
   stmRecValid = false;
@@ -265,9 +363,21 @@ void measureTask(void *) {
 // ---------------------------------------------------------------- STM32 link
 
 void handleStm(const LinkMessage &m) {
-  Serial.printf("[STM] %s\n", stm.raw());
   stmLastSeenMs = millis();
   const char *t = m.field[0];
+  if (!strcmp(t, "POS") && m.count >= 6) {   // 10 Hz: not echoed (too chatty), sent as "pose" at 5 Hz
+    poseXmm = m.num(1);
+    poseYmm = m.num(2);
+    poseThetaMdeg = m.num(3);
+    poseFrontMm = m.num(4);
+    poseFlags = m.num(5);
+    poseMs = millis();
+    poseSeen = true;
+    stmThetaMdeg = poseThetaMdeg;
+    stmImuOk = (poseFlags & 4) != 0;
+    return;
+  }
+  Serial.printf("[STM] %s\n", stm.raw());
   if (!strcmp(t, "HB") && m.count >= 3) {
     stmThetaMdeg = m.num(2);
     if (m.count >= 4) stmImuOk = m.num(3) == 1;
@@ -303,12 +413,26 @@ void handleCommand(const String &line) {
       bridgeSend(out);
       return;
     }
-    MeasureCmd m{in["seq"] | 0L, in["x"] | 0.0f, in["y"] | 0.0f, in["ts"] | 0u};
+    MeasureCmd m{in["seq"] | 0L, in["x"] | 0.0f, in["y"] | 0.0f, in["ts"] | 0u, false, "manual"};
     xQueueSend(measureQueue, &m, 0);
   } else if (!strcmp(cmd, "ping")) {
     out["type"] = "pong";
     out["n"] = in["n"] | 0;
     bridgeSend(out);
+  } else if (!strcmp(cmd, "drive")) {
+    int l = constrain((int)(in["l"] | 0), -100, 100), r = constrain((int)(in["r"] | 0), -100, 100);
+    if (!l && !r) stmSend("STOP");
+    else stmSend("DRV,%d,%d,%d", l, r, DRIVE_TTL_MS);
+  } else if (!strcmp(cmd, "zero")) {
+    stmSend("ZERO");
+    haveMark = false;
+  } else if (!strcmp(cmd, "auto")) {
+    bool was = autoCfg.on;
+    autoCfg.on = in["on"] | false;
+    autoCfg.thrDb = constrain((float)(in["thr"] | 3.0f), 0.5f, 20.0f);
+    autoCfg.minM = constrain((float)(in["min"] | 0.3f), 0.05f, 5.0f);
+    autoCfg.maxM = constrain((float)(in["max"] | 1.5f), autoCfg.minM, 10.0f);
+    if (autoCfg.on && !was) haveMark = false;   // first mark right where auto-mark is switched on
   } else if (!strcmp(cmd, "config")) {
     const char *key = in["key"] | "";
     long value = in["value"] | 0L;
@@ -346,6 +470,9 @@ void serviceBridge() {
     }
   }
 
+  static bool wasConnected = false;
+  if (wasConnected && !bridge.connected()) stmSend("STOP");   // lost the phone/laptop link: stop at once
+  wasConnected = bridge.connected();
   if (!bridge.connected()) {
     if (bridgeKnown && WiFi.isConnected() && (int32_t)(millis() - nextConnectMs) >= 0) {
       nextConnectMs = millis() + 3000;
@@ -386,6 +513,55 @@ void sendLive() {
   d["stm_ok"] = stmAlive();
   d["imu_ok"] = (bool)stmImuOk;
   d["heap"] = ESP.getFreeHeap();
+  bridgeSend(d);
+}
+
+void serviceAuto() {
+  static uint32_t last = 0;
+  uint32_t now = millis();
+  if (now - last < RSSI_EMA_MS) return;
+  last = now;
+  if (!WiFi.isConnected()) return;
+  int r = WiFi.RSSI();
+  if (r == 0) return;
+  rssiEma = isnan(rssiEma) ? r : rssiEma + RSSI_EMA_ALPHA * (r - rssiEma);
+  if (!autoCfg.on || measuring || uxQueueMessagesWaiting(measureQueue) || !poseFresh()) return;
+  float x = poseXmm / 1000.0f, y = poseYmm / 1000.0f;
+  const char *why = nullptr;
+  if (!haveMark) {
+    why = "first";
+  } else {
+    float dist = hypotf(x - markX, y - markY);
+    if (dist >= autoCfg.maxM) why = "distance";
+    else if (dist >= autoCfg.minM && fabsf(rssiEma - markRssi) >= autoCfg.thrDb) why = "rssi";
+  }
+  if (!why) return;
+  haveMark = true;
+  markX = x;
+  markY = y;
+  markRssi = rssiEma;
+  MeasureCmd m{++autoSeq, x, y, 0, true, why};
+  xQueueSend(measureQueue, &m, 0);
+}
+
+void sendPose() {
+  static uint32_t last = 0;
+  if (!poseFresh() || millis() - last < POSE_SEND_MS) return;
+  last = millis();
+  JsonDocument d;
+  d["type"] = "pose";
+  d["x"] = poseXmm / 1000.0;
+  d["y"] = poseYmm / 1000.0;
+  d["theta"] = poseThetaMdeg / 1000.0;
+  if (poseFrontMm >= 0) d["front"] = poseFrontMm / 1000.0;
+  else d["front"] = nullptr;
+  d["moving"] = (poseFlags & 1) != 0;
+  d["blocked"] = (poseFlags & 2) != 0;
+  d["imu_ok"] = (poseFlags & 4) != 0;
+  if (isnan(rssiEma)) d["rssi"] = nullptr;
+  else d["rssi"] = round(rssiEma * 10) / 10;
+  d["auto"] = autoCfg.on;
+  d["busy"] = (bool)measuring;
   bridgeSend(d);
 }
 
@@ -432,6 +608,8 @@ void loop() {
   LinkMessage msg;
   while (stm.poll(msg)) handleStm(msg);
   serviceBridge();
+  serviceAuto();
+  sendPose();
   sendLive();
   delay(2);
 }
