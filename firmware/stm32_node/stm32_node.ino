@@ -74,6 +74,18 @@ extern "C" void HAL_SYSTICK_Callback(void) {
 uint32_t linkErrors() { return uplink.errors() + unknownMsgs; }
 
 bool startImu() {
+  // No MPU board (no pull-ups) -> the I2C peripheral would block for ~100 ms per try and stutter the
+  // rover's drive loop. Only probe when both lines are pulled high by a module.
+  Wire2.end();
+  pinMode(IMU_SDA_PIN, INPUT_PULLDOWN);
+  pinMode(IMU_SCL_PIN, INPUT_PULLDOWN);
+  delayMicroseconds(200);
+  if (!digitalRead(IMU_SDA_PIN) || !digitalRead(IMU_SCL_PIN)) {
+    pinMode(IMU_SDA_PIN, INPUT);
+    pinMode(IMU_SCL_PIN, INPUT);
+    imuOk = false;
+    return false;
+  }
   i2c_bus_recover(IMU_SDA_PIN, IMU_SCL_PIN);
   Wire2.begin();
   Wire2.setClock(IMU_I2C_HZ);
