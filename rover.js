@@ -231,18 +231,19 @@
     const b = bounds();
     const scale = Math.min(w, h) / b.span, ox = (w - b.span * scale) / 2, oy = (h - b.span * scale) / 2;
     const X = (x) => ox + (x - b.x0) * scale, Y = (y) => h - oy - (y - b.y0) * scale;
-    view = { X, Y, scale, invX: (px) => b.x0 + (px - ox) / scale, invY: (py) => b.y0 + (h - oy - py) / scale };
+    view = { X, Y, scale, step: b.span > 12 ? 2 : b.span > 6 ? 1 : 0.5, invX: (px) => b.x0 + (px - ox) / scale, invY: (py) => b.y0 + (h - oy - py) / scale };
     const L = LAYERS[state.layer];
 
-    // grid
+    // grid over the whole canvas (a wide laptop canvas shows more than the square bounds)
+    const vx0 = b.x0 - ox / scale, vx1 = b.x1 + ox / scale, vy0 = b.y0 - oy / scale, vy1 = b.y1 + oy / scale;
     const step = b.span > 12 ? 2 : b.span > 6 ? 1 : 0.5;
     ctx.lineWidth = 1; ctx.font = '600 10px "Space Grotesk", system-ui'; ctx.fillStyle = '#5d7b90';
-    for (let gx = Math.ceil(b.x0 / step) * step; gx <= b.x1; gx += step) {
+    for (let gx = Math.ceil(vx0 / step) * step; gx <= vx1; gx += step) {
       ctx.strokeStyle = Math.abs(gx) < 1e-6 ? '#2f5a70' : '#18324a';
       ctx.beginPath(); ctx.moveTo(X(gx), 0); ctx.lineTo(X(gx), h); ctx.stroke();
       ctx.fillText(`${+gx.toFixed(1)} m`, X(gx) + 3, h - 5);
     }
-    for (let gy = Math.ceil(b.y0 / step) * step; gy <= b.y1; gy += step) {
+    for (let gy = Math.ceil(vy0 / step) * step; gy <= vy1; gy += step) {
       ctx.strokeStyle = Math.abs(gy) < 1e-6 ? '#2f5a70' : '#18324a';
       ctx.beginPath(); ctx.moveTo(0, Y(gy)); ctx.lineTo(w, Y(gy)); ctx.stroke();
       ctx.fillText(`${+gy.toFixed(1)}`, 4, Y(gy) - 3);
@@ -377,7 +378,7 @@
       ? `<b>${r.auto ? 'Auto' : 'Full'} point ${r.seq}</b> at (${fmt(r.x, 2)}, ${fmt(r.y, 2)}) m · Wi-Fi <b>${fmt(r.wifi_rssi, 1)}</b> dBm · BLE ${fmt(r.ble_rssi, 1)} · loss ${fmt(r.loss_pct)} % · ${fmt(r.rtt_median ?? r.rtt_ms, 0)} ms`
       : state.tapMode
         ? (state.pending ? `Spot <b>(${fmt(state.pending.x, 2)}, ${fmt(state.pending.y, 2)}) m</b>: stop the rover there and press <b>Measure</b>.`
-                         : 'Drive, stop, then <b>tap the rover’s spot</b> on the map and press <b>Measure</b>. Grid lines are 0.5 m; the cross is the start.')
+                         : 'Drive, stop, then <b>tap the rover’s spot</b> on the map and press <b>Measure</b>. Grid lines are ' + (view ? view.step : 1) + ' m apart; the cross is the start.')
         : p ? `Rover at (${fmt(p.x, 2)}, ${fmt(p.y, 2)}) m, heading ${fmt(p.theta)}°${p.imu_ok === false ? ' · <b>no MPU: turns are not tracked</b>' : ''}` : 'Tap a point to see its readings.';
 
     const pr = state.progress;

@@ -17,7 +17,14 @@
       button,input,select{font:inherit;color:inherit}
       button{cursor:pointer}
       .app{max-width:1180px;margin:0 auto;display:grid;gap:10px}
-      @media(min-width:860px){.app{grid-template-columns:minmax(0,1.35fr) minmax(330px,1fr);align-items:start}.map-card{grid-row:span 4}}
+      .kb{display:none}
+      @media(min-width:860px){
+        .app{grid-template-columns:minmax(0,1.5fr) minmax(340px,1fr);align-items:start}
+        .map-card{grid-column:1;grid-row:2/span 5}
+        .app>section:not(.map-card){grid-column:2}
+        .kb{display:inline}
+        .joy{width:min(18vw,210px)}
+      }
 
       header{display:flex;align-items:center;justify-content:space-between;gap:10px}
       @media(min-width:860px){header{grid-column:1/-1}}
@@ -48,7 +55,7 @@
       .seg button[aria-pressed="true"]{background:#194558;color:#70e9e5;box-shadow:inset 0 0 0 1px #34778a}
       .map-wrap{position:relative;border:1px solid #31526a;border-radius:9px;overflow:hidden;background:radial-gradient(circle at 50% 35%,#13304a,#0a1727 75%)}
       canvas#map{display:block;width:100%;aspect-ratio:1/1;max-height:62vh;touch-action:manipulation}
-      @media(min-width:860px){canvas#map{max-height:none;aspect-ratio:4/3.4}}
+      @media(min-width:860px){canvas#map{aspect-ratio:auto;height:calc(100vh - 205px);min-height:420px;max-height:none}}
       .banner{position:absolute;left:8px;right:8px;top:8px;padding:7px 10px;border-radius:7px;font-size:12px;font-weight:700;display:none}
       .banner.show{display:block}
       .banner.red{background:#3a1416e8;border:1px solid #b5544c;color:#ffb3a8}
@@ -153,7 +160,7 @@
       </section>
 
       <section class="card" aria-label="Drive">
-        <p class="kicker">DRIVE <b>hold the joystick · let go to stop</b></p>
+        <p class="kicker">DRIVE <b>hold the joystick · let go to stop<span class="kb"> · or keys W A S D / arrows, Space = stop</span></b></p>
         <div class="drive">
           <div class="joy" id="joy" role="application" aria-label="Joystick: drag to drive, release to stop">
             <span class="lbl f">FWD</span><span class="lbl b">REV</span><span class="lbl l">L</span><span class="lbl r">R</span>
@@ -196,6 +203,6 @@
       </section>
     </div>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script src="rover.js?v=2"></script>
+    <script src="rover.js?v=3"></script>
   </body>
 </html>
