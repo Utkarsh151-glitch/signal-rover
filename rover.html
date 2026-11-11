@@ -65,6 +65,9 @@
       .legend .key{display:flex;align-items:center;gap:4px;white-space:nowrap}
       .legend .key em{width:9px;height:9px;display:inline-block;border:2px solid #cfe;border-radius:50%}
       .legend .key em.sq{border-radius:2px}
+      .room{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px;font-size:11px;color:var(--muted)}
+      .room input{width:58px;background:#0a1a29;border:1px solid #315064;border-radius:6px;padding:5px 6px;font:700 13px var(--display)}
+      .room.hide{display:none}
       .info{margin-top:8px;font-size:12px;color:#b9d2dc;min-height:18px}
       .info b{color:var(--text)}
 
@@ -156,6 +159,13 @@
         </div>
         <div class="legend"><span id="legLo">weak</span><i></i><span id="legHi">strong</span>
           <span class="key"><em></em>auto</span><span class="key"><em class="sq"></em>full</span></div>
+        <div class="room" id="roomRow">
+          <span>Room</span>
+          <input type="number" id="roomW" min="2" max="30" step="0.5" value="8" aria-label="Room width in metres" />
+          <span>×</span>
+          <input type="number" id="roomH" min="2" max="30" step="0.5" value="6" aria-label="Room length in metres" />
+          <span>m · start = bottom-left corner (same as the heat map page)</span>
+        </div>
         <div class="info" id="info">Tap a point to see its readings.</div>
       </section>
 
@@ -203,6 +213,6 @@
       </section>
     </div>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script src="rover.js?v=3"></script>
+    <script src="rover.js?v=5"></script>
   </body>
 </html>

@@ -9,10 +9,16 @@
     ws: null, connected: false, status: {}, pose: null, poseAt: 0,
     records: [], session: '–', trail: [], layer: 'wifi', heat: true,
     tapMode: true, pending: null,   // tapMode: the user taps the rover's spot (no encoder/MPU yet)
+    room: { w: 8, h: 6 },           // metres; start (0, 0) = bottom-left corner, as on the heat map page
     auto: { on: false, thr: 3, min: 0.3, max: 1.5 }, progress: null, selected: null,
   };
 
   // ---------------------------------------------------------------- storage (per-device conveniences)
+  // the heat map page (app.js) keeps its room size under "signalAtlas.*" on the same origin
+  const shared = {
+    get(k, d) { try { const v = localStorage.getItem('signalAtlas.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { localStorage.setItem('signalAtlas.' + k, JSON.stringify(v)); } catch { /* private mode */ } },
+  };
   const store = {
     get(k, d) { try { const v = localStorage.getItem('rover.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
     set(k, v) { try { localStorage.setItem('rover.' + k, JSON.stringify(v)); } catch { /* private mode */ } },
@@ -185,12 +191,28 @@
   });
 
   // ---------------------------------------------------------------- metrics + colour
+  // Same colour scale as the heat map page (app.js layerMeta / layerRange): stretched over the measured
+  // values, at least `span` wide. lo = worst end of the ramp, hi = best end.
   const LAYERS = {
-    wifi: { key: 'wifi_rssi', lo: -90, hi: -40, unit: 'dBm', loLbl: '−90 dBm', hiLbl: '−40 dBm' },
-    ble: { key: 'ble_rssi', lo: -95, hi: -50, unit: 'dBm', loLbl: '−95 dBm', hiLbl: '−50 dBm' },
-    loss: { key: 'loss_pct', lo: 30, hi: 0, unit: '%', loLbl: '30 % loss', hiLbl: '0 %' },
-    rtt: { key: 'rtt_median', alt: 'rtt_ms', lo: 100, hi: 5, unit: 'ms', loLbl: '100 ms', hiLbl: '5 ms' },
+    wifi: { key: 'wifi_rssi', better: 'high', span: 10, fallback: [-90, -40], unit: 'dBm', d: 0 },
+    ble: { key: 'ble_rssi', better: 'high', span: 10, fallback: [-100, -50], unit: 'dBm', d: 0 },
+    loss: { key: 'loss_pct', better: 'low', span: 5, fallback: [0, 20], unit: '%', d: 1 },
+    rtt: { key: 'rtt_median', alt: 'rtt_ms', better: 'low', span: 10, fallback: [5, 80], unit: 'ms', d: 0 },
   };
+  function applyRange(L) {
+    const vals = state.records.map((r) => value(r, L)).filter((v) => v != null);
+    let [lo, hi] = L.fallback;
+    if (vals.length) {
+      lo = Math.min(...vals); hi = Math.max(...vals);
+      if (hi - lo < L.span) {
+        const mid = (hi + lo) / 2; lo = mid - L.span / 2; hi = mid + L.span / 2;
+        if (L.better === 'low' && lo < 0) { hi -= lo; lo = 0; }
+      }
+    }
+    if (L.better === 'high') { L.lo = lo; L.hi = hi; } else { L.lo = hi; L.hi = lo; }
+    L.loLbl = `${L.better === 'high' ? 'weak' : 'worst'} ${(+L.lo).toFixed(L.d)} ${L.unit}`;
+    L.hiLbl = `${(+L.hi).toFixed(L.d)} ${L.unit} ${L.better === 'high' ? 'strong' : 'best'}`;
+  }
   const RAMP = [[253, 118, 111], [239, 179, 94], [173, 221, 119], [71, 214, 213]];
   function value(r, L) { const v = r[L.key] ?? (L.alt ? r[L.alt] : null); return v == null || Number.isNaN(+v) ? null : +v; }
   function color(v, L, a = 1) {
@@ -211,7 +233,7 @@
     add(0, 0);
     state.records.forEach((r) => add(r.x, r.y));
     if (state.tapMode) {   // a room-sized area to tap in, growing with the points
-      add(-0.2, -0.2); add(4.2, 4.2);
+      add(-0.3, -0.3); add(state.room.w + 0.3, state.room.h + 0.3);
       if (state.pending) add(state.pending.x, state.pending.y);
     } else {
       state.trail.forEach(([x, y]) => add(x, y));
@@ -231,6 +253,7 @@
     const b = bounds();
     const scale = Math.min(w, h) / b.span, ox = (w - b.span * scale) / 2, oy = (h - b.span * scale) / 2;
     const X = (x) => ox + (x - b.x0) * scale, Y = (y) => h - oy - (y - b.y0) * scale;
+    applyRange(LAYERS[state.layer]);
     view = { X, Y, scale, step: b.span > 12 ? 2 : b.span > 6 ? 1 : 0.5, invX: (px) => b.x0 + (px - ox) / scale, invY: (py) => b.y0 + (h - oy - py) / scale };
     const L = LAYERS[state.layer];
 
@@ -252,9 +275,16 @@
     // heat (inverse-distance weighting, only near measured points)
     const pts = state.records.map((r) => ({ x: r.x, y: r.y, v: value(r, L) })).filter((p) => p.v != null);
     if (state.heat && pts.length >= 2) {
-      const key = `${state.layer}|${pts.length}|${b.x0.toFixed(2)}|${b.y0.toFixed(2)}|${b.span.toFixed(2)}|${w}x${h}`;
-      if (!heatCache || heatCache.key !== key) heatCache = { key, img: heatImage(pts, b, L, w, h, X, Y, scale) };
+      const room = state.tapMode ? state.room : null;
+      const key = `${state.layer}|${pts.length}|${b.x0.toFixed(2)}|${b.y0.toFixed(2)}|${b.span.toFixed(2)}|${w}x${h}|${room ? room.w + 'x' + room.h : '-'}`;
+      if (!heatCache || heatCache.key !== key) heatCache = { key, img: heatImage(pts, b, L, w, h, X, Y, scale, room) };
       ctx.drawImage(heatCache.img, 0, 0, w, h);
+    }
+
+    // room outline (tap mode): same room as the heat map page, start at its bottom-left corner
+    if (state.tapMode) {
+      ctx.strokeStyle = '#5ba7ba'; ctx.lineWidth = 2; ctx.setLineDash([]);
+      ctx.strokeRect(X(0), Y(state.room.h), state.room.w * scale, state.room.h * scale);
     }
 
     // start marker
@@ -303,22 +333,30 @@
     }
   }
 
-  function heatImage(pts, b, L, w, h, X, Y, scale) {
-    const off = document.createElement('canvas'), N = 72;
+  // room = {w, h}: fill the whole room like the heat map page (IDW p = 2, fading far from data);
+  // no room (rover tracking mode): only patches within 1.2 m of a point.
+  function heatImage(pts, b, L, w, h, X, Y, scale, room) {
+    const off = document.createElement('canvas'), N = 96;
     off.width = N; off.height = N;
     const g = off.getContext('2d'), img = g.createImageData(N, N), cell = b.span / N, reach = 1.2;
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const x = b.x0 + (i + 0.5) * cell, y = b.y1 - (j + 0.5) * cell;
+      if (room && (x < 0 || y < 0 || x > room.w || y > room.h)) continue;
       let num = 0, den = 0, near = Infinity;
       for (const p of pts) {
         const d2 = (x - p.x) ** 2 + (y - p.y) ** 2; near = Math.min(near, d2);
-        const wgt = 1 / (d2 + 0.04); num += wgt * p.v; den += wgt;
+        const wgt = 1 / (d2 + 0.01); num += wgt * p.v; den += wgt;
       }
-      if (near > reach * reach) continue;
-      const fade = 1 - Math.sqrt(near) / reach;
+      let alpha;
+      if (room) {
+        alpha = 175 * Math.max(0.3, Math.min(1, 1 - (Math.sqrt(near) - 1.0) / 3));
+      } else {
+        if (near > reach * reach) continue;
+        alpha = 150 * Math.min(1, (1 - Math.sqrt(near) / reach) * 1.6);
+      }
       const m = color(num / den, L).match(/\d+/g).map(Number);
       const k = (j * N + i) * 4;
-      img.data[k] = m[0]; img.data[k + 1] = m[1]; img.data[k + 2] = m[2]; img.data[k + 3] = Math.round(150 * Math.min(1, fade * 1.6));
+      img.data[k] = m[0]; img.data[k + 1] = m[1]; img.data[k + 2] = m[2]; img.data[k + 3] = Math.round(alpha);
     }
     g.putImageData(img, 0, 0);
     // the image covers the square bounds; place it where draw() puts them
@@ -337,7 +375,8 @@
     state.selected = best;
     if (!best && state.tapMode && !state.progress) {
       const snap = (v) => Math.round(v / 0.05) * 0.05;
-      state.pending = { x: snap(view.invX(mx)), y: snap(view.invY(my)) };
+      const clamp = (v, hi) => Math.max(0, Math.min(hi, v));   // inside the room, like the heat map page
+      state.pending = { x: snap(clamp(view.invX(mx), state.room.w)), y: snap(clamp(view.invY(my), state.room.h)) };
     }
     render();
   });
@@ -372,6 +411,7 @@
     banner.textContent = msg; banner.className = 'banner' + (msg ? ' show' : '') + (red ? ' red' : ' amber');
 
     const L = LAYERS[state.layer];
+    applyRange(L);
     $('legLo').textContent = L.loLbl; $('legHi').textContent = L.hiLbl;
     const r = state.selected;
     $('info').innerHTML = r
@@ -387,6 +427,7 @@
     $('measureBtn').disabled = !s.esp || !!pr || (state.tapMode ? !state.pending : !fresh);
     $('measureBtn').textContent = pr ? `Measuring… ${pr.pct}%` : state.tapMode && !state.pending ? 'Tap the spot first' : 'Measure';
     $('autoCard').classList.toggle('off', state.tapMode);
+    $('roomRow').classList.toggle('hide', !state.tapMode);
     joy.classList.toggle('locked', !!pr);
     $('session').textContent = `Session ${state.session} · ${s.ssid ? 'Wi-Fi ' + s.ssid : 'no ESP32'}`;
     draw();
@@ -396,6 +437,15 @@
   $('speed').value = store.get('speed', 55); $('speedOut').textContent = `${$('speed').value} %`;
   state.layer = store.get('layer', 'wifi');
   state.tapMode = store.get('tapMode', true); $('tapBtn').setAttribute('aria-pressed', state.tapMode);
+  state.room = { w: shared.get('roomWidth', 8), h: shared.get('roomHeight', 6) };
+  $('roomW').value = state.room.w; $('roomH').value = state.room.h;
+  for (const [id, key] of [['roomW', 'w'], ['roomH', 'h']]) $(id).addEventListener('change', (e) => {
+    const v = +e.target.value;
+    if (!Number.isFinite(v) || v < 2 || v > 30) { e.target.value = state.room[key]; return; }
+    state.room[key] = v; shared.set('roomWidth', state.room.w); shared.set('roomHeight', state.room.h);
+    if (state.pending) state.pending = { x: Math.min(state.pending.x, state.room.w), y: Math.min(state.pending.y, state.room.h) };
+    heatCache = null; render();
+  });
   if (state.tapMode && state.auto.on) { /* auto-mark is meaningless without odometry */ }
   document.querySelectorAll('[data-layer]').forEach((x) => x.setAttribute('aria-pressed', x.dataset.layer === state.layer));
   syncAutoUi();
