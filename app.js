@@ -299,12 +299,21 @@ function renderChart() {
     label.textContent = `${-45 - index * 15}`;
     svg.append(label);
   });
+  // Bars use the SAME scale as the gridlines: -45 dBm at y = 18, 3 px per dB, -90 dBm at y = 153.
+  // (Before 2026-11-17 the bars used a different scale, so they did not line up with the labels.)
+  const yOf = dbm => 18 + (-45 - Math.max(-95, Math.min(-40, dbm))) * 3;
+  const base = 153;
   const slot = points.length ? Math.min(23, 549 / points.length) : 23;
   const barWidth = Math.max(2, slot * 0.62);
   points.forEach((point,index) => {
     const x = 49 + index * slot;
-    const height = point.wifi === null ? 4 : Math.max(7,(point.wifi + 90) / 50 * 122);
-    const y = 155 - height;
+    const y = point.wifi === null ? base - 4 : Math.min(base - 4, yOf(point.wifi));
+    const height = base - y;
+    if (point.wifi !== null && points.length <= 12) {
+      const value = svgEl('text',{x:x+barWidth/2,y:y-4,class:'chart-label','text-anchor':'middle'});
+      value.textContent = point.wifi.toFixed(1);
+      svg.append(value);
+    }
     const bar = svgEl('rect',{x,y,width:barWidth,height,rx:Math.min(3, barWidth / 2),fill:colorFor(point,'wifi'),opacity:index > scanIndex ? .18 : 1,class:`chart-bar${index === selectedIndex ? ' selected' : ''}`});
     bar.addEventListener('click',() => selectPoint(index));
     svg.append(bar);
