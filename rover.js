@@ -349,7 +349,7 @@
       }
       let alpha;
       if (room) {
-        alpha = 175 * Math.max(0.3, Math.min(1, 1 - (Math.sqrt(near) - 1.0) / 3));
+        alpha = 175 * Math.max(0, Math.min(1, 1 - (Math.sqrt(near) - 0.5) / 1.0));   // same mask as the heat map page
       } else {
         if (near > reach * reach) continue;
         alpha = 150 * Math.min(1, (1 - Math.sqrt(near) / reach) * 1.6);

@@ -134,7 +134,9 @@ function renderHeatImage() {
       }
       const value = exact !== null ? exact : vSum / wSum;
       const [R,G,B] = rampColor(goodnessOf(value, activeLayer, range));
-      const confidence = Math.max(0.3, Math.min(1, 1 - (dMin - 1.0) / 3));   // fade far from data
+      // Mask to the sampled area: full colour within 0.5 m of a point, fading to nothing at 1.5 m.
+      // (Interpolating across the whole room would show values where nothing was measured.)
+      const confidence = Math.max(0, Math.min(1, 1 - (dMin - 0.5) / 1.0));
       const k = (r * cols + c) * 4;
       img.data[k] = R; img.data[k + 1] = G; img.data[k + 2] = B; img.data[k + 3] = Math.round(190 * confidence);
     }
@@ -205,7 +207,7 @@ function renderInspector() {
   const point = points[selectedIndex];
   const fieldsBox = $('#recordFieldsBox');
   if (!point) {
-    setText('#selectedPointTitle', 'No points yet');
+    setText('#selectedPointTitle', 'No points yet'); setText('#inspectorNo', '–');
     $('#selectedCoordinates').textContent = mode === 'live' ? 'Click the room map to measure at that spot.' : '—';
     ['#selectedRssi','#selectedLoss','#selectedLatency','#selectedErrors','#selectedPosition'].forEach(s => setText(s,'—'));
     const badge = $('#qualityBadge'); badge.className = 'quality-badge fair'; badge.textContent = 'WAITING';
@@ -214,6 +216,7 @@ function renderInspector() {
     return;
   }
   setText('#selectedPointTitle', `Point ${String(point.id).padStart(2,'0')}`);
+  setText('#inspectorNo', `P${String(point.id).padStart(2,'0')}`);   // header shows the selected point (it was a fixed section number)
   $('#selectedCoordinates').innerHTML = `X ${point.x.toFixed(2)} m <span>·</span> Y ${point.y.toFixed(2)} m`;
   setText('#selectedRssi', fmt(point.wifi, mode === 'live' ? 1 : 0));
   setText('#selectedLoss', fmt(point.loss, 1, '%'));
