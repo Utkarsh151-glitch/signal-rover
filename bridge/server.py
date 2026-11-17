@@ -64,6 +64,9 @@ class Session:
         SESSIONS.mkdir(parents=True, exist_ok=True)
         self.name = name or datetime.now().strftime("%Y%m%d-%H%M%S")
         self.records = []
+        if name and self.jsonl.exists():   # continue a saved session (new points are appended to it)
+            with self.jsonl.open(encoding="utf-8") as f:
+                self.records = [json.loads(line) for line in f if line.strip()]
 
     @property
     def jsonl(self):
@@ -296,10 +299,16 @@ async def main():
     ap.add_argument("--simulate", action="store_true", help="fake ESP32 + STM32 (no hardware)")
     ap.add_argument("--port", type=int, default=HTTP_PORT)
     ap.add_argument("--no-beacon", action="store_true", help="do not advertise the laptop as the BLE beacon")
+    ap.add_argument("--session", metavar="NAME", help="continue a saved session, e.g. 20261110-235022")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
 
     bridge = Bridge(simulate=args.simulate)
+    if args.session:
+        if not (SESSIONS / f"{args.session}.jsonl").exists():
+            raise SystemExit(f"no saved session {args.session} in {SESSIONS}")
+        bridge.session = Session(args.session)
+        bridge.seq = max((int(r.get("seq") or 0) for r in bridge.session.records), default=0)
 
     @web.middleware
     async def no_cache(request, handler):   # phones otherwise keep stale app.js / styles.css

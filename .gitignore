@@ -13,3 +13,9 @@ __pycache__/
 
 # recorded sessions
 data/sessions/
+
+# paper build artifacts
+paper/render/
+paper/orig_media/
+paper/fig_rover_page_raw.png
+paper/~$*
