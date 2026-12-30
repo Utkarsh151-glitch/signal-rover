@@ -13,7 +13,12 @@ An interactive dashboard concept for mapping where wireless and digital communic
 
 ## Run locally
 
-Open [`index.html`](index.html) in a modern browser. The app uses plain HTML, CSS, and JavaScript, so no install or build step is needed.
+The dashboard has two modes:
+
+- **Demo mode.** Open [`index.html`](index.html) in a modern browser. It is plain HTML, CSS, and JavaScript, so there is nothing to install or build.
+- **Live mode.** Run the bridge from the repository root with `python bridge/server.py` (add `--simulate` if there is no hardware), then open <http://localhost:8000>. Records arrive over the bridge's WebSocket. Click the map to take a measurement at that spot.
+
+[`rover.html`](rover.html) is the phone page for driving the rover, served by the bridge at `/rover`. It has a joystick, a STOP button, and a live map: tap the spot, then press **Measure**. See the [project README](../README.md) for the hardware.
 
 ## Project images
 
@@ -25,6 +30,6 @@ Open [`index.html`](index.html) in a modern browser. The app uses plain HTML, CS
 
 ## Data and floor plan
 
-This is a **prototype with illustrative data**, not a live rover connection. Point 13 reproduces the presentation's example: `X = 2.40 m`, `Y = 1.80 m`, `RSSI = -72 dBm`, `packet loss = 11.5%`, `UART errors = 3`, and `HELLO PROFESSOR`. The other 23 readings are synthetic. Exports identify every row as `illustrative_demo`.
+In **demo mode**, the dashboard shows **illustrative data**, not rover measurements. Point 13 reproduces the presentation's example: `X = 2.40 m`, `Y = 1.80 m`, `RSSI = -72 dBm`, `packet loss = 11.5%`, `UART errors = 3`, and `HELLO PROFESSOR`. The other 23 readings are synthetic. Exports identify every row as `illustrative_demo`.
 
 The 8 × 6 m room layout is also illustrative. The room inputs update axis and coordinate labels; fixtures and the path still represent the example room. The lower-left corner is `(0, 0)`. When the real room survey is available, update the floor-plan SVG in [`index.html`](index.html) and the points in [`app.js`](app.js).
