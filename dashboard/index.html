@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#07111e" />
+    <meta name="description" content="Interactive room scan dashboard concept for the STM32 spatial communication rover." />
+    <title>Signal Atlas — Rover Scan Dashboard</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css?v=3" />
+  </head>
+  <body>
+    <svg class="svg-library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+      <symbol id="i-map" viewBox="0 0 24 24"><polygon points="3 5 9 2 15 5 21 2 21 19 15 22 9 19 3 22 3 5"/><path d="M9 2v17M15 5v17"/></symbol>
+      <symbol id="i-radio" viewBox="0 0 24 24"><path d="M12 18v3M9 21h6M12 15a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"/><path d="M5.6 17.5a8 8 0 0 1 0-11M18.4 6.5a8 8 0 0 1 0 11M8.3 14.8a4 4 0 0 1 0-5.6M15.7 9.2a4 4 0 0 1 0 5.6"/></symbol>
+      <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12M3 6h2M3 12h2M3 18h2"/></symbol>
+      <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9zM9 1v4M15 1v4M9 19v4M15 19v4M1 9h4M1 15h4M19 9h4M19 15h4"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v3h16v-3"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m0 0-6-6m6 6-6 6"/></symbol>
+      <symbol id="i-battery" viewBox="0 0 24 24"><rect x="2" y="6" width="18" height="12" rx="2"/><path d="M22 10v4M6 10h9"/></symbol>
+      <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 22s7-6.3 7-12a7 7 0 1 0-14 0c0 5.7 7 12 7 12Z"/><circle cx="12" cy="10" r="2"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+      <symbol id="i-warning" viewBox="0 0 24 24"><path d="m12 3 10 18H2L12 3Z"/><path d="M12 9v5m0 3h.01"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7V5Z"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+      <symbol id="i-crosshair" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3"/></symbol>
+    </svg>
+
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="Main navigation">
+        <a class="brand" href="#overview" aria-label="Signal Atlas home">
+          <span class="brand-mark"><span></span><span></span><span></span><span></span></span>
+          <span class="brand-wordmark">signal<span>atlas</span><small>SPATIAL DIAGNOSTICS</small></span>
+        </a>
+
+        <div class="sidebar-section-label">WORKSPACE</div>
+        <nav class="nav-list">
+          <a class="nav-link active" href="#overview"><svg><use href="#i-grid"/></svg><span>Overview</span><span class="nav-active-dot"></span></a>
+          <a class="nav-link" href="#room-map"><svg><use href="#i-map"/></svg><span>Room map</span></a>
+          <a class="nav-link" href="#signal-profile"><svg><use href="#i-radio"/></svg><span>Signal analysis</span></a>
+          <a class="nav-link" href="#measurements"><svg><use href="#i-list"/></svg><span>Measurements</span></a>
+        </nav>
+
+        <div class="sidebar-section-label system-label">PROJECT</div>
+        <div class="project-tile">
+          <div class="project-icon"><svg><use href="#i-cpu"/></svg></div>
+          <div><strong>STM32 Rover</strong><span>Review 01 · Prototype</span></div>
+        </div>
+
+        <div class="sidebar-bottom">
+          <div class="connection-card">
+            <span class="connection-graphic"><span></span><span></span><span></span><span></span><span></span></span>
+            <strong id="connTitle">Prototype preview</strong>
+            <p id="connText">Sample scan data from the project presentation. No rover is connected.</p>
+            <ul class="link-chips" aria-label="Link status">
+              <li id="chipBridge"><span class="status-dot off"></span>Bridge</li>
+              <li id="chipEsp"><span class="status-dot off"></span>ESP32</li>
+              <li id="chipStm"><span class="status-dot off"></span>STM32</li>
+              <li id="chipRssi"><span class="status-dot off"></span>RSSI <b id="liveRssi">—</b></li>
+            </ul>
+            <div class="connection-status" id="connStatus"><span class="status-dot amber"></span> DEMO MODE</div>
+          </div>
+          <div class="sidebar-credit">MICROPROCESSOR PROJECT <span>↗</span></div>
+        </div>
+      </aside>
+
+      <main class="main-content" id="overview">
+        <div class="topline"><span>PROJECT / SPATIAL SIGNAL SCAN</span><span class="topline-right"><span class="tiny-spark"></span> SYSTEM CONCEPT · V1.0</span></div>
+
+        <header class="page-header">
+          <div class="page-heading">
+            <div class="eyebrow"><span class="eyebrow-line"></span> AUTONOMOUS COMMUNICATION ANALYSIS</div>
+            <h1>See where the signal <em>breaks.</em></h1>
+            <p>A room-scale view of wireless quality, digital faults, and the rover’s scan path.</p>
+          </div>
+          <div class="header-actions">
+            <div class="segmented-control mode-switch" role="group" aria-label="Data source">
+              <button class="layer-button" id="modeLive" type="button">Live</button>
+              <button class="layer-button active" id="modeDemo" type="button">Demo</button>
+            </div>
+            <span class="demo-badge" id="modeBadge"><span class="status-dot amber"></span> <span id="modeBadgeText">DEMO DATA</span></span>
+            <button class="button button-outline" id="exportButton" type="button"><svg><use href="#i-download"/></svg> Export CSV</button>
+          </div>
+        </header>
+
+        <section class="stats-grid" aria-label="Scan summary">
+          <article class="stat-card accent-cyan">
+            <div class="stat-top"><span>AVERAGE SIGNAL</span><span class="stat-icon"><svg><use href="#i-radio"/></svg></span></div>
+            <div class="stat-value"><strong id="avgRssi">−67</strong><span>dBm</span></div>
+            <div class="stat-bottom"><span class="stat-caption">Wi-Fi RSSI across scanned points</span><span class="stat-mini-bars bars-cyan"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
+          </article>
+          <article class="stat-card accent-coral">
+            <div class="stat-top"><span>PACKET LOSS</span><span class="stat-icon"><svg><use href="#i-warning"/></svg></span></div>
+            <div class="stat-value"><strong id="avgLoss">4.8</strong><span>% avg</span></div>
+            <div class="stat-bottom"><span class="stat-caption" id="weakZoneCount">5 weak locations flagged</span><span class="stat-trend warn">● ATTENTION</span></div>
+          </article>
+          <article class="stat-card accent-violet">
+            <div class="stat-top"><span>SCAN COVERAGE</span><span class="stat-icon"><svg><use href="#i-pin"/></svg></span></div>
+            <div class="stat-value"><strong id="pointsScanned">24</strong><span id="totalPoints">/ 24 points</span></div>
+            <div class="stat-bottom"><span class="stat-caption">Position-tagged measurements</span><span class="stat-trend good" id="coveragePercent">100%</span></div>
+          </article>
+          <article class="stat-card accent-lime">
+            <div class="stat-top"><span>ROVER BATTERY</span><span class="stat-icon"><svg><use href="#i-battery"/></svg></span></div>
+            <div class="stat-value"><strong id="batteryValue">78</strong><span id="batteryUnit">%</span></div>
+            <div class="stat-bottom"><span class="stat-caption" id="batteryCaption">Illustrative operating status</span><span class="battery-track"><i id="batteryFill"></i></span></div>
+          </article>
+        </section>
+
+        <section class="workspace-grid" id="room-map">
+          <article class="panel map-panel">
+            <div class="panel-header map-panel-header">
+              <div>
+                <div class="section-kicker"><span class="kicker-square"></span> SPATIAL OVERVIEW <span class="section-divider">/</span> 01</div>
+                <h2>2D room scan <span class="room-subtitle">Test Lab A</span></h2>
+                <p>Floor plan, measured positions, and communication quality in one view.</p>
+              </div>
+              <div class="map-actions"><span class="room-size-tag" id="roomSizeTag">8.0 × 6.0 m</span><button id="replayButton" class="button button-primary" type="button"><svg><use href="#i-play"/></svg><span>Replay scan</span></button></div>
+            </div>
+
+            <div class="map-toolbar">
+              <div class="segmented-control" role="group" aria-label="Map data layer">
+                <button class="layer-button active" data-layer="wifi" type="button">Wi-Fi RSSI</button>
+                <button class="layer-button" data-layer="ble" type="button">BLE RSSI</button>
+                <button class="layer-button" data-layer="loss" type="button">Packet loss</button>
+                <button class="layer-button" data-layer="rtt" type="button">Latency</button>
+                <button class="layer-button" data-layer="jitter" type="button">Jitter</button>
+                <button class="layer-button" data-layer="errors" type="button" hidden>UART errors</button>
+              </div>
+              <label class="toggle-label"><input type="checkbox" id="heatmapToggle" checked /><span class="toggle-switch"></span> Heatmap</label>
+            </div>
+
+            <div class="map-mobile-hint">SWIPE THE MAP TO SEE THE FULL ROOM <span>→</span></div>
+            <div class="map-stage">
+              <div class="map-stage-top"><span><span class="map-live-dot"></span> <span id="scanState">SCAN COMPLETE · DEMO</span></span><span>TOP-DOWN VIEW <b>·</b> 1 M GRID</span></div>
+              <svg id="roomSvg" class="room-svg" viewBox="0 0 860 635" role="img" aria-labelledby="roomTitle roomDesc">
+                <title id="roomTitle">Illustrative 2D test lab floor plan</title>
+                <desc id="roomDesc">Eight by six meter room with a door, two windows, workbench, storage, table, access point, rover scan route, and measurement points.</desc>
+                <defs>
+                  <pattern id="smallGrid" x="100" y="60" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M 20 0 L 0 0 0 20" fill="none" stroke="#20354a" stroke-width="0.5" opacity=".5"/></pattern>
+                  <pattern id="meterGrid" x="100" y="60" width="80" height="80" patternUnits="userSpaceOnUse"><path d="M 80 0 L 0 0 0 80" fill="none" stroke="#34506b" stroke-width="1" opacity=".65"/></pattern>
+                  <clipPath id="roomClip"><rect x="100" y="60" width="640" height="480"/></clipPath>
+                  <filter id="heatBlur"><feGaussianBlur stdDeviation="23"/></filter>
+                  <filter id="pointGlow"><feGaussianBlur stdDeviation="5"/></filter>
+                </defs>
+                <rect x="100" y="60" width="640" height="480" fill="#0c1b2b"/>
+                <rect x="100" y="60" width="640" height="480" fill="url(#smallGrid)"/>
+                <rect x="100" y="60" width="640" height="480" fill="url(#meterGrid)"/>
+                <image id="heatImage" x="100" y="60" width="640" height="480" preserveAspectRatio="none" clip-path="url(#roomClip)" opacity="0"/>
+                <g id="heatmapGroup" clip-path="url(#roomClip)" filter="url(#heatBlur)"></g>
+                <rect id="roomHit" x="100" y="60" width="640" height="480" fill="transparent"/>
+                <g class="room-walls" fill="none" stroke="#a7c8da" stroke-width="9" stroke-linecap="square">
+                  <path d="M100 540V60H740V540H252M168 540H100"/>
+                </g>
+                <g class="room-windows" fill="none">
+                  <path d="M322 60H492" stroke="#0c1b2b" stroke-width="12"/><path d="M322 60H492" stroke="#58dce5" stroke-width="5"/><path d="M322 69H492" stroke="#58dce5" stroke-width="1" opacity=".75"/>
+                  <path d="M740 217V326" stroke="#0c1b2b" stroke-width="12"/><path d="M740 217V326" stroke="#58dce5" stroke-width="5"/><path d="M731 217V326" stroke="#58dce5" stroke-width="1" opacity=".75"/>
+                </g>
+                <g class="door-mark" fill="none"><path d="M168 540V456" stroke="#d9e8ee" stroke-width="3"/><path d="M168 456A84 84 0 0 1 252 540" stroke="#789ab1" stroke-width="1.5" stroke-dasharray="5 5"/></g>
+                <g class="fixture demo-only" aria-label="Room fixtures">
+                  <rect x="153" y="110" width="156" height="67" rx="5"/><path d="M161 150h140"/><text x="231" y="139" text-anchor="middle">WORKBENCH</text>
+                  <rect x="562" y="105" width="137" height="77" rx="4"/><path d="M562 131h137M562 156h137"/><text x="630" y="146" text-anchor="middle">STORAGE</text>
+                  <rect x="357" y="289" width="133" height="65" rx="24"/><text x="423" y="327" text-anchor="middle">TEST TABLE</text>
+                  <rect x="111" y="455" width="64" height="39" rx="3"/><text x="143" y="480" text-anchor="middle">DOCK</text>
+                </g>
+                <g class="fixture-labels demo-only"><text x="230" y="98" text-anchor="middle">BENCH ZONE</text><text x="627" y="94" text-anchor="middle">EQUIPMENT</text><text x="205" y="524" text-anchor="middle">ENTRY</text></g>
+                <g class="access-point demo-only"><circle cx="678" cy="85" r="22"/><path d="M668 85a14 14 0 0 1 20 0M673 90a7 7 0 0 1 10 0"/><circle cx="678" cy="95" r="2"/><text x="678" y="58" text-anchor="middle">WI-FI AP</text></g>
+                <g id="scanRoute"></g>
+                <g id="scanPoints"></g>
+                <g id="roverMarker"></g>
+                <g id="pendingMarker"></g>
+                <g class="map-axis"><path d="M100 552v7M180 552v7M260 552v7M340 552v7M420 552v7M500 552v7M580 552v7M660 552v7M740 552v7"/>
+                  <text x="100" y="579" text-anchor="middle">0</text><text x="180" y="579" text-anchor="middle">1</text><text x="260" y="579" text-anchor="middle">2</text><text x="340" y="579" text-anchor="middle">3</text><text x="420" y="579" text-anchor="middle">4</text><text x="500" y="579" text-anchor="middle">5</text><text x="580" y="579" text-anchor="middle">6</text><text x="660" y="579" text-anchor="middle">7</text><text x="740" y="579" text-anchor="middle">8 m</text>
+                  <text x="81" y="544" text-anchor="end">0</text><text x="81" y="464" text-anchor="end">1</text><text x="81" y="384" text-anchor="end">2</text><text x="81" y="304" text-anchor="end">3</text><text x="81" y="224" text-anchor="end">4</text><text x="81" y="144" text-anchor="end">5</text><text x="81" y="64" text-anchor="end">6 m</text><text x="420" y="611" text-anchor="middle" class="axis-caption">X POSITION / METERS</text><text x="37" y="300" text-anchor="middle" transform="rotate(-90 37 300)" class="axis-caption">Y POSITION / METERS</text>
+                </g>
+                <g class="north-arrow"><path d="M787 91l12-27 12 27-12-8-12 8Z"/><text x="799" y="111" text-anchor="middle">N</text></g>
+              </svg>
+              <div class="measure-popover" id="measurePopover" hidden>
+                <span class="detail-overline">MEASURE AT</span>
+                <strong id="measureCoords">X 0.00 m · Y 0.00 m</strong>
+                <div class="measure-actions"><button class="button button-primary" id="measureGo" type="button"><svg><use href="#i-crosshair"/></svg> Measure here</button><button class="button button-outline" id="measureCancel" type="button">Cancel</button></div>
+                <small id="measureHint">Place the node on this spot and keep it still for ~8 s.</small>
+              </div>
+              <div class="measure-progress" id="measureProgress" hidden>
+                <div class="progress-steps"><span data-stage="wifi">Wi-Fi</span><span data-stage="link">Link test</span><span data-stage="ble">BLE</span><span data-stage="scan">AP scan</span><span data-stage="done">Done</span></div>
+                <div class="progress-track"><i id="progressFill"></i></div>
+              </div>
+              <div class="map-legend"><div class="legend-label"><span class="legend-dot"></span> <span id="legendTitle">SIGNAL STRENGTH</span></div><div class="legend-gradient" id="legendGradient"></div><div class="legend-range"><span id="legendLow">WEAK · −90 dBm</span><span id="legendHigh">STRONG · −40 dBm</span></div></div>
+            </div>
+
+            <div class="map-footer"><span><i class="key-line"></i> Rover route</span><span><i class="key-point"></i> Measurement point</span><span><i class="key-ap"></i> Access point</span><span class="map-footnote" id="mapFootnote">Illustrative room layout · origin at lower left</span></div>
+          </article>
+
+          <div class="right-rail">
+            <article class="panel detail-panel">
+              <div class="section-kicker"><span class="kicker-square coral"></span> MEASUREMENT INSPECTOR <span class="section-divider">/</span> <span id="inspectorNo">–</span></div>
+              <div class="detail-heading"><div><span class="detail-overline">SELECTED LOCATION</span><h2 id="selectedPointTitle">Point 13</h2></div><span id="qualityBadge" class="quality-badge poor">POOR SIGNAL</span></div>
+              <p class="detail-coordinates" id="selectedCoordinates">X 2.40 m <span>·</span> Y 1.80 m</p>
+              <div class="signal-reading"><span>Wi-Fi signal strength</span><div><strong id="selectedRssi">−72</strong><span>dBm</span></div><div class="signal-bar"><i id="selectedSignalBar"></i></div><small id="selectedSignalHint">Weak spot detected near the room entrance.</small></div>
+              <div class="detail-metrics"><div><span>PACKET LOSS</span><strong id="selectedLoss">11.5%</strong></div><div><span>LATENCY</span><strong id="selectedLatency">48 ms</strong></div><div><span id="selectedThirdLabel">UART ERRORS</span><strong id="selectedErrors">3</strong></div><div><span>POSITION</span><strong id="selectedPosition">P13 / 24</strong></div></div>
+              <div class="uart-box" id="uartBox"><span>UART CH0 · DECODED OUTPUT</span><code id="uartOutput">HELLO PROFESSOR</code></div>
+              <details class="record-fields" id="recordFieldsBox" hidden><summary>All record fields</summary><dl id="recordFields"></dl></details>
+            </article>
+
+            <article class="panel scan-panel" id="scan-setup">
+              <div class="section-kicker"><span class="kicker-square violet"></span> SCAN SETUP <span class="section-divider">/</span> 03</div>
+              <h2>Room dimensions</h2>
+              <p>Update the map scale labels for your actual room before connecting the rover.</p>
+              <div class="dimension-inputs"><label>WIDTH (X)<span><input id="roomWidth" type="number" min="2" max="30" step="0.1" value="8" aria-label="Room width in meters"/> m</span></label><label>LENGTH (Y)<span><input id="roomHeight" type="number" min="2" max="30" step="0.1" value="6" aria-label="Room length in meters"/> m</span></label></div>
+              <div class="setup-note"><svg><use href="#i-crosshair"/></svg><span>Map origin: lower-left corner<br/><strong>Measurement coordinates: meters</strong></span></div>
+              <div class="dimension-inputs threshold-inputs"><label>γR WEAK RSSI<span><input id="gammaR" type="number" min="-100" max="-30" step="1" value="-73" aria-label="Weak RSSI threshold in dBm"/> dBm</span></label><label>γL HIGH LOSS<span><input id="gammaL" type="number" min="0" max="100" step="0.5" value="8" aria-label="High packet loss threshold in percent"/> %</span></label></div>
+              <div class="session-box">
+                <label for="sessionSelect">SESSION</label>
+                <div class="session-row"><select id="sessionSelect" aria-label="Saved session"><option>—</option></select><button class="button button-outline" id="newSessionButton" type="button">New</button></div>
+                <small id="sessionNote">Sessions are saved by the bridge in data/sessions/.</small>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <section class="lower-grid">
+          <article class="panel profile-panel" id="signal-profile"><div class="lower-panel-heading"><div><div class="section-kicker"><span class="kicker-square"></span> SIGNAL ANALYSIS <span class="section-divider">/</span> 04</div><h2>Strength along the route</h2><p>RSSI at each measured stop. Click a bar to locate it on the map.</p></div><span class="chart-unit">RSSI / dBm</span></div><div id="signalChart" class="signal-chart" role="img" aria-label="Signal strength by scan point"></div><div class="chart-axis-caption"><span>P01</span><span>SCAN SEQUENCE →</span><span id="chartLastLabel">P24</span></div></article>
+          <article class="panel events-panel" id="measurements"><div class="lower-panel-heading"><div><div class="section-kicker"><span class="kicker-square coral"></span> FAULT WATCH <span class="section-divider">/</span> 05</div><h2>Locations to inspect</h2><p>Points with weak signal or packet loss above 8%.</p></div><span id="faultCount" class="fault-count">5 flagged</span></div><div id="faultList" class="fault-list"></div></article>
+        </section>
+
+        <footer class="site-footer"><span>Signal Atlas · STM32 rover dashboard</span><span id="footerNote">Based on Review 1 presentation · data shown is illustrative</span></footer>
+      </main>
+    </div>
+    <script src="app.js?v=5"></script>
+  </body>
+</html>

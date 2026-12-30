@@ -1,3 +1,0 @@
-[submodule "dashboard"]
-	path = dashboard
-	url = https://github.com/Utkarsh151-glitch/stm32-rover-signal-dashboard.git

@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#07111e" />
+    <title>Rover Control</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+    <style>
+      :root{color-scheme:dark;--bg:#07111e;--panel:#0d1b2a;--line:#21354a;--text:#edf8fb;--muted:#8ba6b8;--dim:#5d7b90;--cyan:#43e2df;--lime:#a8ed8a;--coral:#ff827b;--amber:#f4bb69;--violet:#b3a5ff;
+        --display:"Space Grotesk",system-ui,sans-serif;--body:"DM Sans",system-ui,sans-serif}
+      *{box-sizing:border-box}
+      html,body{margin:0;background:radial-gradient(circle at 50% -10%,#15324a 0,transparent 45%),var(--bg);color:var(--text);font:14px/1.4 var(--body);min-height:100%}
+      body{padding:max(10px,env(safe-area-inset-top)) 12px max(14px,env(safe-area-inset-bottom));-webkit-tap-highlight-color:transparent}
+      button,input,select{font:inherit;color:inherit}
+      button{cursor:pointer}
+      .app{max-width:1180px;margin:0 auto;display:grid;gap:10px}
+      .kb{display:none}
+      @media(min-width:860px){
+        .app{grid-template-columns:minmax(0,1.5fr) minmax(340px,1fr);align-items:start}
+        .map-card{grid-column:1;grid-row:2/span 5}
+        .app>section:not(.map-card){grid-column:2}
+        .kb{display:inline}
+        .joy{width:min(18vw,210px)}
+      }
+
+      header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+      @media(min-width:860px){header{grid-column:1/-1}}
+      .brand{font:700 18px/1 var(--display);letter-spacing:-.5px}
+      .brand span{color:var(--cyan)}
+      .brand small{display:block;font:700 9px/1.6 var(--body);letter-spacing:1.8px;color:var(--dim)}
+      .links{display:flex;gap:6px;list-style:none;margin:0;padding:0}
+      .links li{display:flex;align-items:center;gap:5px;font-size:10px;font-weight:700;letter-spacing:.8px;color:var(--muted);background:#0b1c2a;border:1px solid #23394b;border-radius:6px;padding:5px 7px}
+      .dot{width:7px;height:7px;border-radius:50%;background:#3b5568}
+      .dot.ok{background:var(--lime);box-shadow:0 0 8px var(--lime)}
+      .dot.bad{background:var(--coral);box-shadow:0 0 8px var(--coral)}
+
+      .card{background:linear-gradient(145deg,#0d1d2e,#0b1928 60%);border:1px solid var(--line);border-radius:12px;padding:12px}
+      .kicker{font-size:9px;font-weight:700;letter-spacing:1.6px;color:#5ed4d1;margin:0 0 8px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+      .kicker b{color:var(--muted);font-weight:700;letter-spacing:.6px}
+
+      .readouts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+      .readout{background:#0b1c2a;border:1px solid #1d3346;border-radius:9px;padding:8px 9px;min-width:0}
+      .readout span{display:block;font-size:9px;font-weight:700;letter-spacing:1px;color:var(--dim)}
+      .readout strong{display:block;font:700 19px/1.2 var(--display);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .readout strong small{font:600 11px var(--body);color:var(--muted)}
+      .readout.warn{border-color:#9b4e47;background:#2a1418}.readout.warn strong{color:var(--coral)}
+
+      .map-card{padding:10px}
+      .map-tools{display:flex;gap:6px;align-items:center;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap}
+      .seg{display:flex;gap:2px;padding:3px;border:1px solid #213b4d;background:#091a28;border-radius:8px}
+      .seg button{border:0;background:transparent;color:#81a0b2;padding:7px 9px;border-radius:5px;font-size:11px;font-weight:700}
+      .seg button[aria-pressed="true"]{background:#194558;color:#70e9e5;box-shadow:inset 0 0 0 1px #34778a}
+      .map-wrap{position:relative;border:1px solid #31526a;border-radius:9px;overflow:hidden;background:radial-gradient(circle at 50% 35%,#13304a,#0a1727 75%)}
+      canvas#map{display:block;width:100%;aspect-ratio:1/1;max-height:62vh;touch-action:manipulation}
+      @media(min-width:860px){canvas#map{aspect-ratio:auto;height:calc(100vh - 205px);min-height:420px;max-height:none}}
+      .banner{position:absolute;left:8px;right:8px;top:8px;padding:7px 10px;border-radius:7px;font-size:12px;font-weight:700;display:none}
+      .banner.show{display:block}
+      .banner.red{background:#3a1416e8;border:1px solid #b5544c;color:#ffb3a8}
+      .banner.amber{background:#33270fe8;border:1px solid #9c7a3b;color:#f8d48f}
+      .legend{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:10px;color:var(--muted)}
+      .legend i{flex:1;height:6px;border-radius:4px;background:linear-gradient(90deg,#fd766f,#efb35e,#addd77,#47d6d5)}
+      .legend .key{display:flex;align-items:center;gap:4px;white-space:nowrap}
+      .legend .key em{width:9px;height:9px;display:inline-block;border:2px solid #cfe;border-radius:50%}
+      .legend .key em.sq{border-radius:2px}
+      .room{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px;font-size:11px;color:var(--muted)}
+      .room input{width:58px;background:#0a1a29;border:1px solid #315064;border-radius:6px;padding:5px 6px;font:700 13px var(--display)}
+      .room.hide{display:none}
+      .info{margin-top:8px;font-size:12px;color:#b9d2dc;min-height:18px}
+      .info b{color:var(--text)}
+
+      .drive{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center}
+      .joy{position:relative;width:min(56vw,230px);aspect-ratio:1;border-radius:50%;touch-action:none;user-select:none;-webkit-user-select:none;
+        background:radial-gradient(circle,#123047 0,#0b1d2c 62%,#0a1724 100%);border:1px solid #2f5a70;box-shadow:inset 0 0 30px #0007}
+      .joy:before,.joy:after{content:"";position:absolute;background:#24465a;left:50%;top:12%;bottom:12%;width:1px}
+      .joy:after{top:50%;left:12%;right:12%;width:auto;height:1px;bottom:auto}
+      .joy .lbl{position:absolute;font-size:9px;font-weight:700;letter-spacing:1.2px;color:#5f8396}
+      .joy .f{top:6px;left:50%;transform:translateX(-50%)}.joy .b{bottom:6px;left:50%;transform:translateX(-50%)}
+      .joy .l{left:7px;top:50%;transform:translateY(-50%)}.joy .r{right:7px;top:50%;transform:translateY(-50%)}
+      .knob{position:absolute;left:50%;top:50%;width:34%;aspect-ratio:1;margin:-17% 0 0 -17%;border-radius:50%;z-index:1;
+        background:radial-gradient(circle at 35% 30%,#8ff6f0,#2bc9c3 55%,#178e8b);box-shadow:0 0 22px #43e2df66,0 6px 16px #0008}
+      .joy.active{border-color:var(--cyan)}
+      .drive-side{display:grid;gap:10px;min-width:0}
+      .stop{border:1px solid #ff9b8f;background:linear-gradient(135deg,#ff6b60,#d8433a);color:#fff;border-radius:12px;padding:16px 10px;font:700 20px var(--display);letter-spacing:1px;box-shadow:0 6px 20px #ff5a4f40}
+      .stop:active{transform:scale(.98)}
+      .field{display:grid;gap:4px}
+      .field label{display:flex;justify-content:space-between;font-size:11px;font-weight:700;color:var(--muted)}
+      .field label output{color:var(--text);font-family:var(--display)}
+      input[type=range]{width:100%;accent-color:var(--cyan);height:26px}
+      .drive-out{font-size:11px;color:var(--dim);font-family:var(--display)}
+
+      .auto-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+      .auto-head strong{font:700 15px var(--display)}
+      .auto-head small{display:block;font-size:11px;color:var(--muted);font-weight:400}
+      .switch{position:relative;width:50px;height:28px;flex:none}
+      .switch input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer;z-index:1}
+      .switch span{position:absolute;inset:0;border-radius:14px;background:#324556;transition:.2s}
+      .switch span:after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#9db0ba;transition:.2s}
+      .switch input:checked+span{background:#2accc1}
+      .switch input:checked+span:after{left:25px;background:#fff}
+      .switch input:focus-visible+span{outline:2px solid #fff;outline-offset:2px}
+      .auto-grid{display:grid;gap:6px}
+      .note{display:none;margin:8px 0 0;font-size:11px;color:var(--amber)}
+      #autoCard.off .auto-grid,#autoCard.off .switch{opacity:.4;pointer-events:none}
+      #autoCard.off .note{display:block}
+      .joy.locked{opacity:.45}
+
+      .actions{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+      .btn{border:1px solid #386075;background:#102536;color:#d7edf1;border-radius:9px;padding:11px 10px;font-size:12px;font-weight:700;text-align:center;text-decoration:none}
+      .btn.primary{color:#06222b;border-color:#71f5e8;background:linear-gradient(135deg,#4ce5df,#80ecc9)}
+      .btn:disabled{opacity:.45;cursor:not-allowed}
+      .progress{grid-column:1/-1;height:6px;border-radius:4px;background:#183245;overflow:hidden;display:none}
+      .progress.show{display:block}
+      .progress i{display:block;height:100%;width:0;background:var(--cyan);transition:width .3s}
+      .session{grid-column:1/-1;font-size:11px;color:var(--dim)}
+
+      .toast{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%) translateY(140%);background:#0b1c2a;border:1px solid #3b6a7f;border-radius:9px;padding:10px 14px;font-size:13px;max-width:calc(100% - 24px);transition:transform .25s;z-index:9}
+      .toast.show{transform:translateX(-50%) translateY(0)}
+      .toast.err{border-color:#b5544c;color:#ffb3a8}
+      @media(max-width:380px){.readout strong{font-size:16px}.readouts{gap:4px}.readout{padding:7px}}
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <header>
+        <div class="brand">Signal <span>Rover</span><small>REMOTE CONTROL</small></div>
+        <ul class="links" aria-label="Connections">
+          <li><i class="dot" id="dBridge"></i>LAPTOP</li>
+          <li><i class="dot" id="dEsp"></i>ESP32</li>
+          <li><i class="dot" id="dStm"></i>ROVER</li>
+        </ul>
+      </header>
+
+      <section class="readouts" aria-label="Live readings">
+        <div class="readout"><span>WI-FI</span><strong id="rRssi">–</strong></div>
+        <div class="readout" id="rFrontBox"><span>FRONT</span><strong id="rFront">–</strong></div>
+        <div class="readout"><span>POINTS</span><strong id="rPoints">0</strong></div>
+        <div class="readout"><span>AUTO</span><strong id="rAuto">OFF</strong></div>
+      </section>
+
+      <section class="card map-card" aria-label="Live map">
+        <div class="map-tools">
+          <div class="seg" role="group" aria-label="Colour points by">
+            <button data-layer="wifi" aria-pressed="true">Wi-Fi</button>
+            <button data-layer="ble" aria-pressed="false">BLE</button>
+            <button data-layer="loss" aria-pressed="false">Loss</button>
+            <button data-layer="rtt" aria-pressed="false">Latency</button>
+          </div>
+          <div class="seg" role="group" aria-label="Map options">
+            <button id="heatBtn" aria-pressed="true">Heat</button>
+            <button id="tapBtn" aria-pressed="true" title="On: tap the rover's spot on the map before measuring. Off: use the rover's own position (needs encoder + MPU).">Tap spot</button>
+          </div>
+        </div>
+        <div class="map-wrap">
+          <canvas id="map" aria-label="Map of the rover's path and measured points"></canvas>
+          <div class="banner red" id="banner"></div>
+        </div>
+        <div class="legend"><span id="legLo">weak</span><i></i><span id="legHi">strong</span>
+          <span class="key"><em></em>auto</span><span class="key"><em class="sq"></em>full</span></div>
+        <div class="room" id="roomRow">
+          <span>Room</span>
+          <input type="number" id="roomW" min="2" max="30" step="0.5" value="8" aria-label="Room width in metres" />
+          <span>×</span>
+          <input type="number" id="roomH" min="2" max="30" step="0.5" value="6" aria-label="Room length in metres" />
+          <span>m · start = bottom-left corner (same as the heat map page)</span>
+        </div>
+        <div class="info" id="info">Tap a point to see its readings.</div>
+      </section>
+
+      <section class="card" aria-label="Drive">
+        <p class="kicker">DRIVE <b>hold the joystick · let go to stop<span class="kb"> · or keys W A S D / arrows, Space = stop</span></b></p>
+        <div class="drive">
+          <div class="joy" id="joy" role="application" aria-label="Joystick: drag to drive, release to stop">
+            <span class="lbl f">FWD</span><span class="lbl b">REV</span><span class="lbl l">L</span><span class="lbl r">R</span>
+            <div class="knob" id="knob"></div>
+          </div>
+          <div class="drive-side">
+            <button class="stop" id="stopBtn">STOP</button>
+            <div class="field">
+              <label for="speed">Speed limit <output id="speedOut">55 %</output></label>
+              <input type="range" id="speed" min="25" max="80" step="5" value="55" />
+            </div>
+            <div class="drive-out" id="driveOut">L 0 · R 0</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" id="autoCard" aria-label="Auto-mark">
+        <div class="auto-head">
+          <div><strong>Auto-mark</strong><small>Marks a point when the Wi-Fi signal changes.</small></div>
+          <label class="switch"><input type="checkbox" id="autoOn" aria-label="Auto-mark on or off" /><span></span></label>
+        </div>
+        <div class="auto-grid">
+          <div class="field"><label for="thr">Signal change <output id="thrOut">3.0 dB</output></label>
+            <input type="range" id="thr" min="1" max="10" step="0.5" value="3" /></div>
+          <div class="field"><label for="minD">Ignore changes closer than <output id="minOut">0.30 m</output></label>
+            <input type="range" id="minD" min="0.1" max="1" step="0.05" value="0.3" /></div>
+          <div class="field"><label for="maxD">Mark anyway every <output id="maxOut">1.5 m</output></label>
+            <input type="range" id="maxD" min="0.5" max="5" step="0.25" value="1.5" /></div>
+        </div>
+        <p class="note" id="autoNote">Auto-mark needs the rover's own position (wheel encoder + MPU). Switch "Tap spot" off on the map once they are fitted.</p>
+      </section>
+
+      <section class="card actions" aria-label="Actions">
+        <button class="btn primary" id="measureBtn">Measure</button>
+        <button class="btn" id="zeroBtn">Set start here</button>
+        <button class="btn" id="newBtn">New session</button>
+        <a class="btn" href="/" target="_blank" rel="noopener">Full heat map ↗</a>
+        <div class="progress" id="progress"><i id="progressBar"></i></div>
+        <div class="session" id="session">Session –</div>
+      </section>
+    </div>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script src="rover.js?v=6"></script>
+  </body>
+</html>
